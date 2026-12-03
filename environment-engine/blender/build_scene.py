@@ -86,7 +86,7 @@ def build(s,out):
     glass_bsdf.inputs["Base Color"].default_value=(0.48,0.68,0.74,1)
     transparent=gn.new("ShaderNodeBsdfTransparent")
     glass_mix=gn.new("ShaderNodeMixShader")
-    glass_mix.inputs[0].default_value=.025
+    glass_mix.inputs[0].default_value=0.0
     gl.new(transparent.outputs["BSDF"],glass_mix.inputs[1])
     gl.new(glass_bsdf.outputs["BSDF"],glass_mix.inputs[2])
     gl.new(glass_mix.outputs["Shader"],gn.get("Material Output").inputs["Surface"])
@@ -129,6 +129,9 @@ def build(s,out):
         o.location=(-bw*.36,hd-.205,z); o.rotation_euler=(math.radians(90),0,0); f.materials.append(white)
     # Real exterior scene beyond the windows: layered terrain, trees and distant buildings.
     sky=mat("Exterior sky","#9FC7D8",.96)
+    sky_bs=sky.node_tree.nodes.get("Principled BSDF")
+    sky_bs.inputs["Emission Color"].default_value=(.24,.48,.66,1)
+    sky_bs.inputs["Emission Strength"].default_value=.85
     grass=mat("Distant green hills","#66845C",.98,texture=12)
     foliage=mat("Tree leaves","#496E43",.94,texture=18)
     trunk=mat("Tree bark","#65452F",.9,texture=22)

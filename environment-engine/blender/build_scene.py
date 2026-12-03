@@ -144,11 +144,11 @@ def build(s,out):
         box("Window sill",(-hw+.015,c,wz-wh/2-.035),(.28,1.58,.09),ivory,.015)
         # Exterior objects are positioned well beyond the glazing so they read as a real view.
         ex=-hw-2.2
-        box("Distant sky backdrop",(ex,c,wz),(.04,5.5,4.8),sky)
+        box("Distant sky backdrop",(ex-1.2,c,wz),(.04,5.5,4.8),sky)
         box("Distant low-rise building",(ex-.08,c+.45,.95),(.08,1.0,1.1),building,.02)
         for yy in (c-.45,c+.15,c+.85):
-            tree("Exterior tree",ex-.2,yy,.72 if yy<c else .9,trunk,foliage)
-        box("Exterior lawn",(ex-.25,c,.03),(.08,5.5,.08),grass)
+            tree("Exterior tree",ex+.25,yy,.72 if yy<c else .9,trunk,foliage)
+        box("Exterior lawn",(ex+.15,c,.03),(.08,5.5,.08),grass)
     # Student desks: rounded timber tops, apron rails, metal legs and realistic chair structure.
     rows,cols=lay["rows"],lay["columns"]; count=lay.get("desk_count") or rows*cols
     sx,sy=lay["desk_spacing_x_m"],lay["desk_spacing_y_m"]; start=-((cols-1)*sx)/2

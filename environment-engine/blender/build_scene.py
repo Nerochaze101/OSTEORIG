@@ -71,14 +71,25 @@ def build(s,out):
     bpy.ops.object.select_all(action="SELECT"); bpy.ops.object.delete(use_global=False)
     d=s["dimensions"]; lay=s["layout"]; st=s["style"]; rs=s["render"]
     w,dep,h=d["width_m"],d["depth_m"],d["height_m"]; hw,hd=w/2,dep/2
-    plaster=mat("Warm lime plaster",st["wall_color"],.88,texture=32,bump=.16)
-    oak=mat("Oiled natural oak",st["floor_color"],.38,texture=7,bump=.2)
-    walnut=mat("Walnut veneer",st["desk_color"],.32,texture=5,bump=.16)
+    plaster=mat("Warm lime plaster","#D8CDBB",.88,texture=32,bump=.16)
+    oak=mat("Oiled natural oak","#A8794F",.38,texture=7,bump=.2)
+    walnut=mat("Walnut veneer","#81502F",.32,texture=5,bump=.16)
     dark=mat("Dark stained timber","#49372A",.42,texture=8)
-    chalk=mat("Matte forest-green chalkboard",st["board_color"],.9,texture=48)
+    chalk=mat("Matte forest-green chalkboard","#183F35",.9,texture=48)
     ivory=mat("Warm ivory enamel","#F2EBDD",.32)
     steel=mat("Graphite powder-coated steel","#343B40",.3,.55,texture=18)
-    glass=mat("Blue-grey architectural glass","#A8D4E5",.12,.12)
+    glass=mat("Blue-grey architectural glass","#A8D4E5",.18,0)
+    # The classroom render uses Cycles: mix a small amount of tinted glass with
+    # a transparent surface so the exterior geometry remains clearly visible.
+    gn=glass.node_tree.nodes; gl=glass.node_tree.links
+    glass_bsdf=gn.get("Principled BSDF")
+    glass_bsdf.inputs["Base Color"].default_value=(0.48,0.68,0.74,1)
+    transparent=gn.new("ShaderNodeBsdfTransparent")
+    glass_mix=gn.new("ShaderNodeMixShader")
+    glass_mix.inputs[0].default_value=.08
+    gl.new(transparent.outputs["BSDF"],glass_mix.inputs[1])
+    gl.new(glass_bsdf.outputs["BSDF"],glass_mix.inputs[2])
+    gl.new(glass_mix.outputs["Shader"],gn.get("Material Output").inputs["Surface"])
     red=mat("Terracotta workbook","#A84D3C",.5,texture=24)
     paper=mat("Cream paper","#F1E8D3",.82,texture=65)
     seam=mat("Oak joint shadow","#604832",.8)
@@ -186,26 +197,26 @@ def build(s,out):
     for x in (-w*.25,w*.25):
         for y in (-dep*.18,dep*.28):
             box("Ceiling light diffuser",(x,y,h-.12),(1.25,.34,.07),ivory,.035)
-            ld=bpy.data.lights.new("Ceiling softbox","AREA"); ld.energy=180; ld.shape="RECTANGLE"; ld.size=1.25; ld.size_y=.38
+            ld=bpy.data.lights.new("Ceiling softbox","AREA"); ld.energy=65; ld.shape="RECTANGLE"; ld.size=1.25; ld.size_y=.38
             lo=bpy.data.objects.new("Ceiling softbox",ld); bpy.context.collection.objects.link(lo); lo.location=(x,y,h-.22)
     world=bpy.data.worlds.new("Classroom ambient") if not bpy.data.worlds else bpy.data.worlds[0]
     bpy.context.scene.world=world; world.use_nodes=True
     world.node_tree.nodes["Background"].inputs["Color"].default_value=(.30,.38,.48,1)
-    world.node_tree.nodes["Background"].inputs["Strength"].default_value=.32
-    ld=bpy.data.lights.new("Window daylight","AREA"); ld.energy=650; ld.shape="DISK"; ld.size=4
+    world.node_tree.nodes["Background"].inputs["Strength"].default_value=.22
+    ld=bpy.data.lights.new("Window daylight","AREA"); ld.energy=240; ld.shape="DISK"; ld.size=4
     lo=bpy.data.objects.new("Window daylight",ld); bpy.context.collection.objects.link(lo)
     lo.location=(-hw+1.0,-.5,h-.35); aim(lo,(0,1.2,1.2))
-    sun_data=bpy.data.lights.new("Natural daylight sun","SUN"); sun_data.energy=1.1; sun_data.angle=math.radians(18)
+    sun_data=bpy.data.lights.new("Natural daylight sun","SUN"); sun_data.energy=.65; sun_data.angle=math.radians(22)
     sun=bpy.data.objects.new("Natural daylight sun",sun_data); bpy.context.collection.objects.link(sun)
     sun.rotation_euler=(math.radians(24),math.radians(-18),math.radians(-28))
     camd=bpy.data.cameras.new("Classroom camera"); cam=bpy.data.objects.new("Classroom camera",camd)
     bpy.context.collection.objects.link(cam); cam.location=(w*.38,-dep*.98,h*.78); aim(cam,(0,.75,1.35))
     camd.lens=36; camd.dof.use_dof=True
-    camd.dof.focus_distance=(Vector((0,.8,1.1))-cam.location).length; camd.dof.aperture_fstop=9
+    camd.dof.focus_distance=(Vector((0,.8,1.1))-cam.location).length; camd.dof.aperture_fstop=11
     scene=bpy.context.scene; scene.camera=cam; scene.render.engine=rs["engine"]
     scene.render.resolution_x=rs["resolution_x"]; scene.render.resolution_y=rs["resolution_y"]; scene.render.resolution_percentage=100
     scene.render.image_settings.file_format="PNG"; scene.render.film_transparent=False
-    scene.view_settings.view_transform="AgX"; scene.view_settings.look="AgX - Medium High Contrast"; scene.view_settings.exposure=-.15
+    scene.view_settings.view_transform="AgX"; scene.view_settings.look="AgX - Medium High Contrast"; scene.view_settings.exposure=-.65
     if scene.render.engine=="CYCLES":
         scene.cycles.samples=rs["samples"]; scene.cycles.use_denoising=True
     else:

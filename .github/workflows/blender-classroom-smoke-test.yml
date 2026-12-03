@@ -2,6 +2,12 @@ name: Blender Classroom Smoke Test
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - "osteorig-environment-engine-phase1.zip"
+      - ".github/workflows/blender-classroom-smoke-test.yml"
   pull_request:
     paths:
       - "osteorig-environment-engine-phase1.zip"

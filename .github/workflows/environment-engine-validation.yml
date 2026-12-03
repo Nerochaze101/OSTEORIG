@@ -32,37 +32,39 @@ jobs:
           unzip -q osteorig-environment-engine-phase1.zip -d /tmp/osteorig-environment
           find /tmp/osteorig-environment -type f -print | sort
 
-      - name: Print build instructions and builder interface
+      - name: Inspect build instructions and Blender builder
         shell: bash
         run: |
           set -euo pipefail
-          ROOT=/tmp/osteorig-environment/environment-engine
+          ROOT=/tmp/osteorig-environment
+          test -f "$ROOT/README.md"
+          test -f "$ROOT/blender/build_scene.py"
           echo "===== README.md ====="
           sed -n '1,240p' "$ROOT/README.md"
-          echo "===== Blender builder: entry points and arguments ====="
+          echo "===== Blender builder entry points and arguments ====="
           grep -nE 'argparse|ArgumentParser|add_argument|sys\.argv|def main|if __name__|bpy\.ops\.export' "$ROOT/blender/build_scene.py" || true
-          echo "===== Builder source (first 260 lines) ====="
-          sed -n '1,260p' "$ROOT/blender/build_scene.py"
+          echo "===== Blender builder source (first 300 lines) ====="
+          sed -n '1,300p' "$ROOT/blender/build_scene.py"
 
       - name: Install Python dependencies
         shell: bash
         run: |
           set -euo pipefail
           python -m pip install --upgrade pip
-          python -m pip install -r /tmp/osteorig-environment/environment-engine/requirements.txt
+          python -m pip install -r /tmp/osteorig-environment/requirements.txt
           python -m pip install pytest
 
       - name: Compile Python source
         shell: bash
         run: |
           set -euo pipefail
-          python -m compileall -q /tmp/osteorig-environment/environment-engine
+          python -m compileall -q /tmp/osteorig-environment
 
       - name: Run package tests
         shell: bash
         run: |
           set -euo pipefail
-          cd /tmp/osteorig-environment/environment-engine
+          cd /tmp/osteorig-environment
           python -m pytest -q tests
 
       - name: Upload extracted package for inspection
@@ -70,5 +72,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: environment-engine-source-and-validation
-          path: /tmp/osteorig-environment/environment-engine/
+          path: /tmp/osteorig-environment/
           retention-days: 7

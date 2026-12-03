@@ -119,14 +119,14 @@ def build(s,out):
     box("Ceiling edge",(0,0,h),(w,dep,.1),ivory,.018)
     # Chalkboard with a layered frame, chalk rail and subtle writing.
     bw,bh=min(4.4,w*.55),1.25; bz=1.95
-    box("Chalkboard timber surround",(0,hd-.13,bz),(bw+.2,.14,bh+.2),dark,.04)
-    box("Chalkboard enamel surface",(0,hd-.045,bz),(bw,.035,bh),chalk,.012)
-    box("Chalk tray",(0,hd-.015,bz-bh/2-.11),(bw+.12,.17,.075),walnut,.012)
+    box("Chalkboard timber surround",(0,hd-.10,bz),(bw+.2,.14,bh+.2),dark,.04)
+    box("Chalkboard enamel surface",(0,hd-.18,bz),(bw,.035,bh),chalk,.012)
+    box("Chalk tray",(0,hd-.22,bz-bh/2-.11),(bw+.12,.17,.075),walnut,.012)
     white=mat("Chalk pigment","#F4F0DF",.95)
     for txt,z,size in [("WELCOME TO CLASS",bz+.23,.28),("READ  •  THINK  •  CREATE",bz-.18,.16)]:
         f=bpy.data.curves.new("Chalk lettering","FONT"); f.body=txt; f.size=size; f.extrude=.0008
         o=bpy.data.objects.new("Chalk lettering",f); bpy.context.collection.objects.link(o)
-        o.location=(-bw*.36,hd-.069,z); o.rotation_euler=(math.radians(90),0,0); f.materials.append(white)
+        o.location=(-bw*.36,hd-.205,z); o.rotation_euler=(math.radians(90),0,0); f.materials.append(white)
     # Real exterior scene beyond the windows: layered terrain, trees and distant buildings.
     sky=mat("Exterior sky","#9FC7D8",.96)
     grass=mat("Distant green hills","#66845C",.98,texture=12)

@@ -1,0 +1,6 @@
+{
+  "name": "OsteoRig Engine",
+  "description": "Modular Human Skeleton and Joint Generation Engine with 206-bone anatomical reference, animation-ready rig synthesis, joint constraints, validation, Three.js viewport, and GLB/glTF/JSON export.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

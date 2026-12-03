@@ -1,0 +1,876 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import { useEffect, useRef, useState } from 'react';
+import {
+  Box,
+  ChevronDown,
+  ChevronUp,
+  ClipboardCheck,
+  GitFork,
+  SlidersHorizontal,
+  User,
+  X,
+} from 'lucide-react';
+import { skeletonApi } from './api/client';
+import { BodyGeneratorPanel } from './components/BodyGeneratorPanel';
+import { DocsAndMcpModal } from './components/DocsAndMcpModal';
+import { GeneratorPanel } from './components/GeneratorPanel';
+import { HierarchyTreePanel } from './components/HierarchyTreePanel';
+import { InspectorPanel } from './components/InspectorPanel';
+import {
+  ThreeJSkeletonViewer,
+  type BoneVisualStyle,
+  type CameraPreset,
+  type GlbVerificationSummary,
+  type ProjectionMode,
+  type SkeletonLayerView,
+  type ThreeJSkeletonViewerHandle,
+} from './components/ThreeJSkeletonViewer';
+import type {
+  GeneratedSkeletonPackage,
+  GenerateSkeletonRequest,
+  SkeletonTemplate,
+} from './engine/types';
+import type { BodyTemplate, GeneratedBodyPackage } from './engine/body/bodyTypes';
+
+type MobileTab = 'viewport' | 'configure' | 'hierarchy' | 'inspect' | 'body';
+
+export default function App() {
+  const viewerRef = useRef<ThreeJSkeletonViewerHandle | null>(null);
+
+  const [templates, setTemplates] = useState<SkeletonTemplate[]>([]);
+  const [bodyTemplates, setBodyTemplates] = useState<BodyTemplate[]>([]);
+  const [skeleton, setSkeleton] = useState<GeneratedSkeletonPackage | null>(null);
+  const [generatedBody, setGeneratedBody] = useState<GeneratedBodyPackage | null>(null);
+  const [bodyViewMode, setBodyViewMode] = useState<'mesh' | 'skeleton' | 'overlay' | 'transparent'>('overlay');
+
+  const [leftTab, setLeftTab] = useState<'generator' | 'hierarchy' | 'body'>('generator');
+  const [mobileTab, setMobileTab] = useState<MobileTab>('viewport');
+  const [activeLayer, setActiveLayer] = useState<SkeletonLayerView>('animation');
+  const [boneStyle, setBoneStyle] = useState<BoneVisualStyle>('octahedral');
+  const [projectionMode, setProjectionMode] = useState<ProjectionMode>('perspective');
+  const [showJointAxes, setShowJointAxes] = useState<boolean>(true);
+  const [showFloorGrid, setShowFloorGrid] = useState<boolean>(true);
+  const [dockCollapsed, setDockCollapsed] = useState<boolean>(false);
+
+  const [selectedBoneId, setSelectedBoneId] = useState<string | null>(null);
+  const [selectedJointId, setSelectedJointId] = useState<string | null>(null);
+  const [busy, setBusy] = useState<boolean>(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [glbSummary, setGlbSummary] = useState<GlbVerificationSummary | null>(null);
+  const [verifyingGlb, setVerifyingGlb] = useState<boolean>(false);
+  const [docsOpen, setDocsOpen] = useState<boolean>(false);
+
+  // Initial load: fetch templates, body templates, and default 75yo elderly reference skeleton
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const tplRes = await skeletonApi.listTemplates();
+        if (cancelled) return;
+        setTemplates(tplRes.templates);
+
+        const bodyTplRes = await fetch('/api/body/templates').then((r) => r.json());
+        if (cancelled) return;
+        setBodyTemplates(bodyTplRes.templates ?? []);
+
+        const initialPkg = await skeletonApi.getSkeleton(tplRes.defaultSkeletonId);
+        if (cancelled) return;
+        setSkeleton(initialPkg);
+      } catch (err) {
+        if (!cancelled) {
+          setErrorMsg(err instanceof Error ? err.message : 'Failed to load engine.');
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const handleGenerate = async (req: GenerateSkeletonRequest) => {
+    setBusy(true);
+    setErrorMsg(null);
+    setGlbSummary(null);
+    try {
+      const res = await skeletonApi.generateSkeleton(req);
+      setSkeleton(res.skeleton);
+      setSelectedBoneId(null);
+      setSelectedJointId(null);
+      setMobileTab('viewport');
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Generation failed.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleAdapt = async (req: GenerateSkeletonRequest) => {
+    if (!skeleton) return;
+    setBusy(true);
+    setErrorMsg(null);
+    setGlbSummary(null);
+    try {
+      const res = await fetch('/api/skeleton/adapt', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          source_skeleton_id: skeleton.metadata.skeletonId,
+          request_id: `adapt_${Date.now()}`,
+          character: req.character,
+          options: req.options,
+        }),
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({ error: res.statusText }));
+        throw new Error(body.error || 'Adaptation failed');
+      }
+      const data = await res.json();
+      setSkeleton(data.skeleton);
+      setMobileTab('viewport');
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Adaptation failed.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleGenerateBody = async (bodyReq: any) => {
+    setBusy(true);
+    setErrorMsg(null);
+    try {
+      const res = await fetch('/api/body/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(bodyReq),
+      });
+      if (!res.ok) {
+        const errBody = await res.json().catch(() => ({ error: res.statusText }));
+        throw new Error(errBody.error || 'Body generation failed');
+      }
+      const data = await res.json();
+      setGeneratedBody(data.body);
+      setMobileTab('viewport');
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Body generation failed.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleExportBody = async (format: 'glb' | 'json') => {
+    if (!generatedBody) return;
+    try {
+      const res = await fetch(`/api/body/${generatedBody.bodyId}/export?format=${format}`);
+      if (!res.ok) throw new Error('Body export failed');
+      const buf = await res.arrayBuffer();
+      const mime = format === 'glb' ? 'model/gltf-binary' : 'application/json';
+      const ext = format === 'glb' ? 'mesh.glb' : 'metadata.json';
+      const blob = new Blob([buf], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${generatedBody.bodyId}_${ext}`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Body export failed.');
+    }
+  };
+
+  const handleSwitchPose = async (pose: 'A_POSE' | 'T_POSE') => {
+    if (!skeleton || skeleton.metadata.restPose === pose) return;
+    setBusy(true);
+    setErrorMsg(null);
+    setGlbSummary(null);
+    try {
+      const res = await skeletonApi.switchRestPose(skeleton.metadata.skeletonId, pose);
+      setSkeleton(res.skeleton);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Rest pose switch failed.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleUpdateJointLimit = async (params: {
+    jointId: string;
+    axis: 'X' | 'Y' | 'Z';
+    minDeg: number;
+    maxDeg: number;
+  }) => {
+    if (!skeleton) return;
+    try {
+      await skeletonApi.updateJointLimit({
+        skeletonId: skeleton.metadata.skeletonId,
+        jointId: params.jointId,
+        layer: activeLayer,
+        axis: params.axis,
+        minDeg: params.minDeg,
+        maxDeg: params.maxDeg,
+      });
+      const updated = await skeletonApi.getSkeleton(skeleton.metadata.skeletonId);
+      setSkeleton(updated);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to update joint limits.');
+    }
+  };
+
+  const handleExport = async (format: 'glb' | 'gltf' | 'json') => {
+    if (!skeleton) return;
+    setErrorMsg(null);
+    try {
+      const target = activeLayer === 'anatomical' ? 'anatomical' : 'animation';
+      const buf = await skeletonApi.fetchExportArrayBuffer(
+        skeleton.metadata.skeletonId,
+        format,
+        target
+      );
+      const mime =
+        format === 'glb'
+          ? 'model/gltf-binary'
+          : format === 'gltf'
+            ? 'model/gltf+json'
+            : 'application/json';
+      const ext = format === 'json' ? 'metadata.json' : `${target}.${format}`;
+      const blob = new Blob([buf], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${skeleton.metadata.skeletonId}_${ext}`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Export failed.');
+    }
+  };
+
+  const handleVerifyGlb = async () => {
+    if (!skeleton || !viewerRef.current) return;
+    setVerifyingGlb(true);
+    setErrorMsg(null);
+    try {
+      const target = activeLayer === 'anatomical' ? 'anatomical' : 'animation';
+      const buf = await skeletonApi.fetchExportArrayBuffer(
+        skeleton.metadata.skeletonId,
+        'glb',
+        target
+      );
+      const summary = await viewerRef.current.verifyGlbRoundTrip(buf);
+      setGlbSummary(summary);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'GLB verification failed.');
+    } finally {
+      setVerifyingGlb(false);
+    }
+  };
+
+  const handleSelectBone = (boneId: string | null) => {
+    setSelectedBoneId(boneId);
+    setSelectedJointId(null);
+  };
+
+  const handleSelectJoint = (jointId: string | null) => {
+    setSelectedJointId(jointId);
+    setSelectedBoneId(null);
+  };
+
+  const presets: Array<{ id: CameraPreset; label: string }> = [
+    { id: 'front', label: 'Front' },
+    { id: 'back', label: 'Back' },
+    { id: 'left', label: 'Left' },
+    { id: 'right', label: 'Right' },
+    { id: 'top', label: 'Top' },
+    { id: 'bottom', label: 'Bottom' },
+    { id: 'iso', label: 'Iso' },
+  ];
+
+  const activeBones =
+    skeleton && (activeLayer === 'anatomical' ? skeleton.anatomicalBones : skeleton.animationBones);
+  const activeJoints =
+    skeleton && (activeLayer === 'anatomical' ? skeleton.anatomicalJoints : skeleton.animationJoints);
+  const selectedBone = selectedBoneId ? activeBones?.find((b) => b.id === selectedBoneId) : undefined;
+  const selectedJoint = selectedJointId
+    ? activeJoints?.find((j) => j.id === selectedJointId)
+    : undefined;
+
+  const mobileSheetTitle =
+    mobileTab === 'configure'
+      ? 'Configure Skeleton'
+      : mobileTab === 'body'
+        ? 'Human Body Generator'
+        : mobileTab === 'hierarchy'
+          ? 'Skeleton Hierarchy'
+          : 'Inspector & Export';
+
+  return (
+    <div className="flex h-[100dvh] w-full flex-col overflow-hidden bg-[#07090e] text-slate-100">
+      {/* Top Bar Contract: compact 44px mobile header expanding on desktop */}
+      <header className="flex h-11 lg:h-12 shrink-0 items-center justify-between gap-4 lg:gap-8 border-b border-slate-800/90 bg-[#0b0f17] px-4 lg:px-5">
+        <a
+          href="/"
+          className="font-display text-sm font-bold tracking-tight text-slate-100 whitespace-nowrap shrink-0"
+        >
+          OsteoRig Engine
+        </a>
+
+        <nav className="hidden lg:flex items-center gap-6 text-xs font-medium text-slate-400">
+          <button
+            type="button"
+            onClick={() => {
+              setActiveLayer('animation');
+              setSelectedBoneId(null);
+              setSelectedJointId(null);
+            }}
+            className={`transition-colors whitespace-nowrap shrink-0 ${
+              activeLayer === 'animation'
+                ? 'text-cyan-400 underline underline-offset-8'
+                : 'hover:text-slate-100'
+            }`}
+          >
+            Animation Rig
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setActiveLayer('anatomical');
+              setSelectedBoneId(null);
+              setSelectedJointId(null);
+            }}
+            className={`transition-colors whitespace-nowrap shrink-0 ${
+              activeLayer === 'anatomical'
+                ? 'text-cyan-400 underline underline-offset-8'
+                : 'hover:text-slate-100'
+            }`}
+          >
+            Anatomical 206
+          </button>
+          <button
+            type="button"
+            onClick={() => setLeftTab('body')}
+            className={`transition-colors whitespace-nowrap shrink-0 ${
+              leftTab === 'body'
+                ? 'text-cyan-400 underline underline-offset-8'
+                : 'hover:text-slate-100'
+            }`}
+          >
+            Body Generator
+          </button>
+          <button
+            type="button"
+            onClick={() => setLeftTab('hierarchy')}
+            className="hover:text-slate-100 transition-colors whitespace-nowrap shrink-0"
+          >
+            Hierarchy
+          </button>
+          <button
+            type="button"
+            onClick={() => setDocsOpen(true)}
+            className="hover:text-slate-100 transition-colors whitespace-nowrap shrink-0"
+          >
+            API &amp; MCP
+          </button>
+        </nav>
+
+        <div className="flex items-center gap-2 shrink-0">
+          {generatedBody && (
+            <button
+              type="button"
+              onClick={() => handleExportBody('glb')}
+              className="min-h-[34px] lg:min-h-0 rounded-md bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-slate-950 transition-colors hover:bg-emerald-400 whitespace-nowrap shrink-0"
+            >
+              Export Body GLB
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => handleExport('glb')}
+            disabled={!skeleton}
+            className="min-h-[34px] lg:min-h-0 rounded-md bg-cyan-500 px-3 lg:px-3.5 py-1.5 text-xs font-semibold text-slate-950 transition-colors hover:bg-cyan-400 disabled:opacity-50 whitespace-nowrap shrink-0"
+          >
+            Export Skeleton GLB
+          </button>
+        </div>
+      </header>
+
+      {errorMsg && (
+        <div className="flex items-center justify-between gap-2 border-b border-rose-500/40 bg-rose-950/60 px-4 py-1.5 text-xs text-rose-200">
+          <span className="truncate">{errorMsg}</span>
+          <button
+            type="button"
+            onClick={() => setErrorMsg(null)}
+            className="shrink-0 font-mono text-[11px] text-rose-300 hover:underline"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {/* Mobile-First Workspace: Full-screen 3D stage on mobile, 3-column split on lg+ */}
+      <div className="relative flex min-h-0 flex-1 overflow-hidden">
+        {/* Desktop Left Sidebar */}
+        <aside className="hidden lg:flex w-[320px] shrink-0 flex-col border-r border-slate-800/90 bg-[#0b0f17]">
+          <div className="grid grid-cols-3 gap-1 border-b border-slate-800/90 bg-slate-950/40 p-1.5">
+            <button
+              type="button"
+              onClick={() => setLeftTab('generator')}
+              className={`rounded py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                leftTab === 'generator'
+                  ? 'bg-slate-800 text-slate-100'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              Skeleton
+            </button>
+            <button
+              type="button"
+              onClick={() => setLeftTab('body')}
+              className={`rounded py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                leftTab === 'body'
+                  ? 'bg-slate-800 text-slate-100'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              Body
+            </button>
+            <button
+              type="button"
+              onClick={() => setLeftTab('hierarchy')}
+              className={`rounded py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                leftTab === 'hierarchy'
+                  ? 'bg-slate-800 text-slate-100'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              Hierarchy
+            </button>
+          </div>
+
+          <div className="min-h-0 flex-1">
+            {leftTab === 'generator' ? (
+              <GeneratorPanel
+                templates={templates}
+                activeSkeletonId={skeleton?.metadata.skeletonId ?? null}
+                busy={busy}
+                onGenerate={handleGenerate}
+                onAdapt={handleAdapt}
+              />
+            ) : leftTab === 'body' ? (
+              <BodyGeneratorPanel
+                templates={bodyTemplates}
+                activeSkeletonId={skeleton?.metadata.skeletonId ?? null}
+                generatedBody={generatedBody}
+                busy={busy}
+                onGenerateBody={handleGenerateBody}
+                onExportBody={handleExportBody}
+              />
+            ) : (
+              <HierarchyTreePanel
+                skeleton={skeleton}
+                activeLayer={activeLayer}
+                selectedBoneId={selectedBoneId}
+                selectedJointId={selectedJointId}
+                onSelectBone={handleSelectBone}
+                onSelectJoint={handleSelectJoint}
+              />
+            )}
+          </div>
+        </aside>
+
+        {/* Full-bleed Interactive 3D Viewport (Primary Mobile Canvas) */}
+        <main className="relative flex-1 min-w-0 min-h-0 overflow-hidden bg-[#07090e]">
+          <ThreeJSkeletonViewer
+            ref={viewerRef}
+            skeleton={skeleton}
+            generatedBody={generatedBody}
+            bodyViewMode={bodyViewMode}
+            activeLayer={activeLayer}
+            boneStyle={boneStyle}
+            showJointAxes={showJointAxes}
+            showFloorGrid={showFloorGrid}
+            projectionMode={projectionMode}
+            selectedBoneId={selectedBoneId}
+            selectedJointId={selectedJointId}
+            onSelectBone={handleSelectBone}
+            onSelectJoint={handleSelectJoint}
+          />
+
+          {/* Top-Left Compact Spec Readout + Mobile Layer Switch */}
+          {skeleton && (
+            <div className="pointer-events-none absolute inset-x-3 top-2.5 flex items-start justify-between gap-2 lg:left-4 lg:right-auto lg:top-3">
+              <div className="flex min-w-0 items-center gap-1.5 truncate text-[11px] font-mono tabular-nums text-slate-300">
+                <span className="truncate">
+                  {activeLayer === 'anatomical' ? 'Anatomical' : 'Anim Rig'}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span className="shrink-0">
+                  {activeLayer === 'anatomical'
+                    ? `${skeleton.metadata.anatomicalBoneCount}b`
+                    : `${skeleton.metadata.deformingBoneCount}b`}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span className="shrink-0">{skeleton.metadata.proportions.heightCm.toFixed(0)}cm</span>
+                {generatedBody && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="text-emerald-400 font-semibold">Body Mesh Active</span>
+                  </>
+                )}
+              </div>
+
+              {/* Mobile-only quick layer toggle in solid dark surface */}
+              <div className="pointer-events-auto flex lg:hidden shrink-0 items-center rounded-md border border-slate-800 bg-[#0d1119] p-0.5 text-[11px]">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveLayer('animation');
+                    setSelectedBoneId(null);
+                    setSelectedJointId(null);
+                  }}
+                  className={`min-h-[32px] rounded px-2.5 font-medium transition-colors whitespace-nowrap ${
+                    activeLayer === 'animation'
+                      ? 'bg-cyan-500/20 text-cyan-300'
+                      : 'text-slate-400'
+                  }`}
+                >
+                  Rig
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveLayer('anatomical');
+                    setSelectedBoneId(null);
+                    setSelectedJointId(null);
+                  }}
+                  className={`min-h-[32px] rounded px-2.5 font-medium transition-colors whitespace-nowrap ${
+                    activeLayer === 'anatomical'
+                      ? 'bg-cyan-500/20 text-cyan-300'
+                      : 'text-slate-400'
+                  }`}
+                >
+                  206
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Collapsible Bottom Camera & Display Dock (horizontally scrollable on narrow mobile screens) */}
+          <div className="pointer-events-auto absolute bottom-2.5 lg:bottom-4 left-1/2 flex w-[calc(100%-20px)] max-w-[960px] lg:w-auto -translate-x-1/2 flex-col items-center">
+            <button
+              type="button"
+              onClick={() => setDockCollapsed(!dockCollapsed)}
+              className="mb-1 flex min-h-[32px] lg:min-h-0 items-center gap-1 rounded-t border border-b-0 border-slate-800 bg-[#0d1119] px-3 py-1 lg:py-0.5 text-[11px] lg:text-[10px] font-medium text-slate-400 hover:text-slate-100 whitespace-nowrap"
+            >
+              {dockCollapsed ? (
+                <>
+                  <ChevronUp className="h-3.5 w-3.5 lg:h-3 lg:w-3" /> Viewport &amp; Body Controls
+                </>
+              ) : (
+                <>
+                  <ChevronDown className="h-3.5 w-3.5 lg:h-3 lg:w-3" /> Hide Controls
+                </>
+              )}
+            </button>
+
+            {!dockCollapsed && (
+              <div className="flex w-full lg:w-auto items-center gap-2 overflow-x-auto rounded-lg border border-slate-800 bg-[#0d1119] px-2.5 py-1.5 lg:px-3 lg:py-2 text-[11px]">
+                {/* Body View Mode Selector */}
+                {generatedBody && (
+                  <div className="flex shrink-0 items-center gap-0.5 border-r border-slate-800 pr-2">
+                    {(['overlay', 'mesh', 'transparent', 'skeleton'] as const).map((m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        onClick={() => setBodyViewMode(m)}
+                        className={`min-h-[36px] lg:min-h-0 rounded px-2 py-1 uppercase text-[10px] font-medium whitespace-nowrap ${
+                          bodyViewMode === m
+                            ? 'bg-emerald-500/20 text-emerald-300'
+                            : 'text-slate-400 hover:text-slate-200'
+                        }`}
+                      >
+                        {m}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {/* Rest Pose Switch */}
+                <div className="flex shrink-0 items-center gap-0.5 border-r border-slate-800 pr-2">
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => handleSwitchPose('A_POSE')}
+                    className={`min-h-[36px] lg:min-h-0 rounded px-2.5 lg:px-2 py-1 whitespace-nowrap ${
+                      skeleton?.metadata.restPose === 'A_POSE'
+                        ? 'bg-cyan-500/20 text-cyan-300'
+                        : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    A-Pose
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => handleSwitchPose('T_POSE')}
+                    className={`min-h-[36px] lg:min-h-0 rounded px-2.5 lg:px-2 py-1 whitespace-nowrap ${
+                      skeleton?.metadata.restPose === 'T_POSE'
+                        ? 'bg-cyan-500/20 text-cyan-300'
+                        : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    T-Pose
+                  </button>
+                </div>
+
+                {/* Camera Presets */}
+                <div className="flex shrink-0 items-center gap-0.5 border-r border-slate-800 pr-2">
+                  {presets.map((p) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => viewerRef.current?.setCameraPreset(p.id)}
+                      className="min-h-[36px] lg:min-h-0 rounded px-2.5 lg:px-2 py-1 text-slate-300 hover:bg-slate-800 hover:text-slate-100 whitespace-nowrap"
+                    >
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Projection */}
+                <div className="flex shrink-0 items-center gap-0.5 border-r border-slate-800 pr-2">
+                  <button
+                    type="button"
+                    onClick={() => setProjectionMode('perspective')}
+                    className={`min-h-[36px] lg:min-h-0 rounded px-2.5 lg:px-2 py-1 whitespace-nowrap ${
+                      projectionMode === 'perspective'
+                        ? 'bg-cyan-500/20 text-cyan-300'
+                        : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    Persp
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setProjectionMode('orthographic')}
+                    className={`min-h-[36px] lg:min-h-0 rounded px-2.5 lg:px-2 py-1 whitespace-nowrap ${
+                      projectionMode === 'orthographic'
+                        ? 'bg-cyan-500/20 text-cyan-300'
+                        : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    Ortho
+                  </button>
+                </div>
+
+                {/* Bone Visual Style & Helpers */}
+                <div className="flex shrink-0 items-center gap-1">
+                  <select
+                    value={boneStyle}
+                    onChange={(e) => setBoneStyle(e.target.value as BoneVisualStyle)}
+                    className="min-h-[36px] lg:min-h-0 rounded border border-slate-800 bg-slate-900 px-2 py-1 text-[11px] text-slate-200"
+                    aria-label="Bone visual representation"
+                  >
+                    <option value="octahedral">Octahedral</option>
+                    <option value="cylinder">Cylinders</option>
+                    <option value="wireframe">Wireframe</option>
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => setShowJointAxes(!showJointAxes)}
+                    className={`min-h-[36px] lg:min-h-0 rounded px-2.5 lg:px-2 py-1 whitespace-nowrap ${
+                      showJointAxes
+                        ? 'bg-amber-500/20 text-amber-300'
+                        : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    Axes
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowFloorGrid(!showFloorGrid)}
+                    className={`min-h-[36px] lg:min-h-0 rounded px-2.5 lg:px-2 py-1 whitespace-nowrap ${
+                      showFloorGrid
+                        ? 'bg-slate-800 text-slate-200'
+                        : 'text-slate-500 hover:text-slate-300'
+                    }`}
+                  >
+                    Grid
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </main>
+
+        {/* Desktop Right Inspector Sidebar */}
+        <aside className="hidden lg:block w-[330px] shrink-0 border-l border-slate-800/90 bg-[#0b0f17]">
+          <InspectorPanel
+            skeleton={skeleton}
+            activeLayer={activeLayer}
+            selectedBoneId={selectedBoneId}
+            selectedJointId={selectedJointId}
+            glbSummary={glbSummary}
+            verifyingGlb={verifyingGlb}
+            onSelectBone={handleSelectBone}
+            onSelectJoint={handleSelectJoint}
+            onExport={handleExport}
+            onVerifyGlb={handleVerifyGlb}
+            onUpdateJointLimit={handleUpdateJointLimit}
+          />
+        </aside>
+      </div>
+
+      {/* Mobile Bottom Sheet Drawer (Configure / Body / Hierarchy / Inspect) */}
+      {mobileTab !== 'viewport' && (
+        <div className="lg:hidden">
+          <div
+            className="fixed inset-x-0 top-0 bottom-14 z-30 bg-black/55"
+            onClick={() => setMobileTab('viewport')}
+            aria-hidden="true"
+          />
+          <section
+            aria-label={mobileSheetTitle}
+            className="fixed inset-x-0 bottom-14 z-40 flex h-[74dvh] max-h-[74dvh] flex-col rounded-t-2xl border-t border-slate-800 bg-[#0b0f17] shadow-2xl"
+          >
+            <div className="mx-auto mt-2.5 mb-1.5 h-1 w-10 rounded-full bg-slate-700" />
+            <div className="flex items-center justify-between border-b border-slate-800/90 px-4 pb-2.5">
+              <h2 className="font-display text-sm font-semibold text-slate-100">
+                {mobileSheetTitle}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setMobileTab('viewport')}
+                className="min-h-[36px] rounded px-3 text-xs font-medium text-cyan-400 hover:bg-slate-800 whitespace-nowrap"
+              >
+                Back to 3D
+              </button>
+            </div>
+            <div className="min-h-0 flex-1 overflow-hidden">
+              {mobileTab === 'configure' && (
+                <GeneratorPanel
+                  templates={templates}
+                  activeSkeletonId={skeleton?.metadata.skeletonId ?? null}
+                  busy={busy}
+                  onGenerate={handleGenerate}
+                  onAdapt={handleAdapt}
+                />
+              )}
+              {mobileTab === 'body' && (
+                <BodyGeneratorPanel
+                  templates={bodyTemplates}
+                  activeSkeletonId={skeleton?.metadata.skeletonId ?? null}
+                  generatedBody={generatedBody}
+                  busy={busy}
+                  onGenerateBody={handleGenerateBody}
+                  onExportBody={handleExportBody}
+                />
+              )}
+              {mobileTab === 'hierarchy' && (
+                <HierarchyTreePanel
+                  skeleton={skeleton}
+                  activeLayer={activeLayer}
+                  selectedBoneId={selectedBoneId}
+                  selectedJointId={selectedJointId}
+                  onSelectBone={(id) => {
+                    handleSelectBone(id);
+                    setMobileTab('inspect');
+                  }}
+                  onSelectJoint={(id) => {
+                    handleSelectJoint(id);
+                    setMobileTab('inspect');
+                  }}
+                />
+              )}
+              {mobileTab === 'inspect' && (
+                <InspectorPanel
+                  skeleton={skeleton}
+                  activeLayer={activeLayer}
+                  selectedBoneId={selectedBoneId}
+                  selectedJointId={selectedJointId}
+                  glbSummary={glbSummary}
+                  verifyingGlb={verifyingGlb}
+                  onSelectBone={handleSelectBone}
+                  onSelectJoint={handleSelectJoint}
+                  onExport={handleExport}
+                  onVerifyGlb={handleVerifyGlb}
+                  onUpdateJointLimit={handleUpdateJointLimit}
+                  onOpenDocs={() => setDocsOpen(true)}
+                />
+              )}
+            </div>
+          </section>
+        </div>
+      )}
+
+      {/* Mobile Fixed Thumb-Zone Bottom Tab Bar */}
+      <nav
+        aria-label="Mobile workspace navigation"
+        className="lg:hidden grid h-14 shrink-0 grid-cols-5 border-t border-slate-800/90 bg-[#0b0f17] z-40"
+      >
+        <button
+          type="button"
+          onClick={() => setMobileTab('viewport')}
+          className={`flex min-h-[44px] flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition-colors whitespace-nowrap ${
+            mobileTab === 'viewport' ? 'text-cyan-400' : 'text-slate-400 hover:text-slate-200'
+          }`}
+        >
+          <Box className="h-[16px] w-[16px]" />
+          <span>3D View</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setMobileTab(mobileTab === 'configure' ? 'viewport' : 'configure')}
+          className={`flex min-h-[44px] flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition-colors whitespace-nowrap ${
+            mobileTab === 'configure' ? 'text-cyan-400' : 'text-slate-400 hover:text-slate-200'
+          }`}
+        >
+          <SlidersHorizontal className="h-[16px] w-[16px]" />
+          <span>Skeleton</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setMobileTab(mobileTab === 'body' ? 'viewport' : 'body')}
+          className={`flex min-h-[44px] flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition-colors whitespace-nowrap ${
+            mobileTab === 'body' ? 'text-emerald-400' : 'text-slate-400 hover:text-slate-200'
+          }`}
+        >
+          <User className="h-[16px] w-[16px]" />
+          <span>Body Gen</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setMobileTab(mobileTab === 'hierarchy' ? 'viewport' : 'hierarchy')}
+          className={`flex min-h-[44px] flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition-colors whitespace-nowrap ${
+            mobileTab === 'hierarchy' ? 'text-cyan-400' : 'text-slate-400 hover:text-slate-200'
+          }`}
+        >
+          <GitFork className="h-[16px] w-[16px]" />
+          <span>Hierarchy</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setMobileTab(mobileTab === 'inspect' ? 'viewport' : 'inspect')}
+          className={`flex min-h-[44px] flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition-colors whitespace-nowrap ${
+            mobileTab === 'inspect' ? 'text-cyan-400' : 'text-slate-400 hover:text-slate-200'
+          }`}
+        >
+          <ClipboardCheck className="h-[16px] w-[16px]" />
+          <span>Inspect</span>
+        </button>
+      </nav>
+
+      <DocsAndMcpModal open={docsOpen} onClose={() => setDocsOpen(false)} />
+    </div>
+  );
+}

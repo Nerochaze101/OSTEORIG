@@ -1,0 +1,1092 @@
+PROJECT: HUMAN SKELETON AND JOINT GENERATION ENGINE
+
+1. PROJECT OBJECTIVE
+
+Build a professional, modular, production-oriented Human Skeleton Generation Engine.
+
+This is the first module of a larger 3D human character-generation platform.
+
+The platform will eventually be controlled by Claude AI through an MCP connector. Claude is the main intelligence and orchestration system. This application is responsible for providing the skeleton-generation tools, anatomical templates, joint definitions, validation systems, and 3D skeleton files that Claude requests.
+
+Do not make Gemini or this application the master character-generation intelligence. The application must function as a specialized skeleton-generation backend that accepts structured instructions and executes them.
+
+The skeleton engine must support:
+
+1. Prebuilt human skeletal templates.
+2. Dynamic skeleton generation.
+3. Skeleton adaptation based on age, sex-related anatomical characteristics, height, proportions and body specifications.
+4. Anatomical bone definitions.
+5. Joint generation and positioning.
+6. Bone hierarchy generation.
+7. Bone orientation and alignment.
+8. Rest-pose generation.
+9. Joint range-of-motion definitions.
+10. Anatomical and structural validation.
+11. Animation-ready skeleton generation.
+12. Export to GLB, glTF and JSON.
+13. Future compatibility with Blender, Three.js and an MCP connector.
+
+Build this as a functional software system, not merely a visual demonstration or a static skeleton illustration.
+
+⸻
+
+2. TECHNOLOGY AND APPLICATION ARCHITECTURE
+
+Use:
+
+* React for the frontend.
+* TypeScript for frontend and backend contracts.
+* Node.js for the backend API.
+* Three.js for interactive 3D skeleton visualization.
+* A modular skeleton-generation engine.
+* JSON for anatomical definitions and skeleton metadata.
+* GLB/glTF for 3D skeleton export.
+* Blender compatibility for subsequent rigging and skinning stages.
+
+Organize the code into separate modules:
+
+* SkeletonTemplateManager
+* AnatomicalSkeletonGenerator
+* BoneHierarchyGenerator
+* JointGenerator
+* BonePositioningEngine
+* BoneOrientationEngine
+* SkeletalProportionEngine
+* RestPoseGenerator
+* JointConstraintEngine
+* AnimationRigBuilder
+* SkeletonValidator
+* SkeletonExporter
+* ThreeJSkeletonViewer
+* MCPToolAPI
+
+Do not put the entire system into one large component or one backend file.
+
+Use a maintainable architecture with independent services, reusable functions, typed interfaces, error handling and documented APIs.
+
+⸻
+
+3. TWO DIFFERENT SKELETON SYSTEMS
+
+The application must distinguish between two related but different skeleton representations.
+
+A. Anatomical Reference Skeleton
+
+This represents human skeletal anatomy.
+
+It should support approximately 206 anatomical bones in an adult reference model, with appropriate representation of:
+
+* Skull.
+* Cranial bones.
+* Facial bones.
+* Vertebral column.
+* Cervical vertebrae.
+* Thoracic vertebrae.
+* Lumbar vertebrae.
+* Sacrum.
+* Coccyx.
+* Rib cage.
+* Sternum.
+* Clavicles.
+* Scapulae.
+* Humeri.
+* Radii.
+* Ulnae.
+* Carpals.
+* Metacarpals.
+* Phalanges of the hands.
+* Pelvis.
+* Ilium.
+* Ischium.
+* Pubis.
+* Femurs.
+* Patellae.
+* Tibiae.
+* Fibulae.
+* Tarsals.
+* Metatarsals.
+* Phalanges of the feet.
+
+Where an anatomical bone consists of multiple fused or connected parts, preserve its anatomical identity and relationships in the reference data.
+
+Do not assume every anatomical bone must become a separate deforming animation bone.
+
+B. Animation-Ready Skeleton
+
+This is a separate, optimized skeleton intended for:
+
+* Character rigging.
+* Skin weighting.
+* Character animation.
+* Motion retargeting.
+* Blender workflows.
+* Three.js animation playback.
+* GLB export.
+
+It should contain a practical, configurable number of deforming bones. Support approximately 60–100 deform bones as a starting configuration, with optional additional bones for fingers, toes, facial animation and detailed deformation.
+
+Do not automatically create 206 deform bones.
+
+The animation skeleton must have a stable hierarchy and consistent bone naming so that different characters can share animation data.
+
+The anatomical reference skeleton and animation skeleton must have an explicit mapping between corresponding bones and anatomical landmarks.
+
+⸻
+
+4. COMPLETE HUMAN BONE HIERARCHY
+
+Create a structured human skeleton with the following major regions.
+
+A. Axial Skeleton
+
+Skull and head
+
+Include reference definitions for:
+
+* Cranium.
+* Frontal bone.
+* Parietal bones.
+* Temporal bones.
+* Occipital bone.
+* Sphenoid bone.
+* Ethmoid bone.
+* Nasal bones.
+* Zygomatic bones.
+* Maxillae.
+* Mandible.
+* Other major facial bones.
+
+For the animation skeleton, provide:
+
+* Head.
+* Jaw, optional.
+* Upper neck.
+* Lower neck.
+* Head deformation helpers, optional.
+
+Vertebral column
+
+Include:
+
+* C1 through C7 cervical vertebrae.
+* T1 through T12 thoracic vertebrae.
+* L1 through L5 lumbar vertebrae.
+* Sacrum.
+* Coccyx.
+
+For the animation skeleton, create a configurable spine chain with:
+
+* Pelvis.
+* Spine root.
+* Lower spine.
+* Middle spine.
+* Upper spine.
+* Chest.
+* Neck.
+* Head.
+
+Provide optional additional spine segments for more detailed bending and twisting.
+
+Thoracic cage
+
+Include:
+
+* Sternum.
+* Manubrium.
+* Body of sternum.
+* Xiphoid process.
+* Twelve pairs of ribs.
+* Costal cartilage reference data where appropriate.
+
+The animation skeleton may use simplified chest and rib-cage helper structures rather than a separate deform bone for every rib.
+
+B. Appendicular Skeleton
+
+Shoulder and arms
+
+Include:
+
+* Left clavicle.
+* Right clavicle.
+* Left scapula.
+* Right scapula.
+* Left humerus.
+* Right humerus.
+* Left radius.
+* Right radius.
+* Left ulna.
+* Right ulna.
+
+Create shoulder, elbow and wrist joints.
+
+Hands
+
+For each hand, support:
+
+* Carpal region.
+* Metacarpals.
+* Thumb.
+* Index finger.
+* Middle finger.
+* Ring finger.
+* Little finger.
+
+Provide appropriate proximal, intermediate and distal phalange definitions. The thumb should use its anatomically appropriate two-phalange arrangement.
+
+The animation skeleton must support detailed finger articulation.
+
+Pelvis
+
+Include:
+
+* Left hip region.
+* Right hip region.
+* Ilium.
+* Ischium.
+* Pubis.
+* Sacrum.
+* Coccyx.
+
+Represent the pelvis as a connected structural region with appropriate anatomical landmarks.
+
+Legs
+
+Include:
+
+* Left femur.
+* Right femur.
+* Left patella.
+* Right patella.
+* Left tibia.
+* Right tibia.
+* Left fibula.
+* Right fibula.
+
+Create hip, knee and ankle joints.
+
+Feet
+
+For each foot, support:
+
+* Talus.
+* Calcaneus.
+* Navicular.
+* Cuboid.
+* Medial cuneiform.
+* Intermediate cuneiform.
+* Lateral cuneiform.
+* Metatarsals.
+* Toe phalanges.
+
+The animation skeleton should support foot articulation and toe movement.
+
+⸻
+
+5. BONE DATA STRUCTURE
+
+Every bone must have a structured definition.
+
+Each bone record should support:
+
+* Unique bone ID.
+* Bone name.
+* Standard anatomical name.
+* Standard animation-rig name, if applicable.
+* Anatomical region.
+* Side: left, right, centre or not applicable.
+* Parent bone ID.
+* Child bone IDs.
+* Head position.
+* Tail position.
+* Local position.
+* World position.
+* Local rotation.
+* World rotation.
+* Bone length.
+* Bone direction.
+* Bone orientation.
+* Rest-pose transform.
+* Optional anatomical landmarks.
+* Whether the bone is deforming.
+* Whether it is a helper bone.
+* Whether it is included in the animation skeleton.
+* Whether it is included in the anatomical reference skeleton.
+* Associated joint IDs.
+* Validation status.
+
+All transformations must use a consistent coordinate system and unit convention.
+
+Use meters internally for 3D geometry and transforms. Expose character height in centimeters or meters through the API, with explicit unit conversion.
+
+Use a documented coordinate convention. Prefer a consistent right-handed system, with the vertical axis and forward direction explicitly specified and converted correctly for Blender and Three.js.
+
+Never infer axis conventions from file defaults without checking them.
+
+⸻
+
+6. JOINT GENERATION ENGINE
+
+Build a dedicated JointGenerator module.
+
+The joint system is as important as the bones.
+
+Every joint must connect the correct anatomical structures and must be represented in the animation skeleton when relevant.
+
+Each joint definition must include:
+
+* Unique joint ID.
+* Joint name.
+* Anatomical joint name.
+* Joint category.
+* Parent bone.
+* Child bone.
+* Joint position.
+* Joint orientation.
+* Local joint coordinate system.
+* Rotation axes.
+* Allowed rotational movements.
+* Range-of-motion limits.
+* Optional translation limits.
+* Joint constraint type.
+* Default rest angle.
+* Optional anatomical landmarks.
+* Validation status.
+
+Support the following joint categories:
+
+1. Ball-and-socket joints.
+2. Hinge joints.
+3. Pivot joints.
+4. Condyloid joints.
+5. Saddle joints.
+6. Plane or gliding joints.
+7. Complex anatomical joint systems represented by multiple connected articulations.
+
+Major joints that must be implemented
+
+Neck
+
+* Atlanto-occipital joint.
+* Atlanto-axial joint.
+* Cervical intervertebral articulations.
+
+Spine
+
+* Thoracic intervertebral articulations.
+* Lumbar intervertebral articulations.
+* Lumbosacral articulation.
+
+Shoulder
+
+* Glenohumeral joint.
+* Acromioclavicular joint.
+* Sternoclavicular joint.
+* Scapulothoracic functional articulation.
+
+Elbow and forearm
+
+* Humeroulnar joint.
+* Humeroradial joint.
+* Proximal radioulnar joint.
+* Distal radioulnar joint.
+
+Wrist and hand
+
+* Radiocarpal joint.
+* Midcarpal articulations.
+* Carpometacarpal joints.
+* Metacarpophalangeal joints.
+* Proximal interphalangeal joints.
+* Distal interphalangeal joints.
+* Thumb carpometacarpal joint.
+* Thumb metacarpophalangeal joint.
+* Thumb interphalangeal joint.
+
+Pelvis and hip
+
+* Sacroiliac joints.
+* Pubic symphysis.
+* Left hip joint.
+* Right hip joint.
+
+Knee
+
+* Left tibiofemoral joint.
+* Right tibiofemoral joint.
+* Left patellofemoral articulation.
+* Right patellofemoral articulation.
+
+Ankle and foot
+
+* Talocrural joint.
+* Subtalar joint.
+* Midfoot articulations.
+* Tarsometatarsal joints.
+* Metatarsophalangeal joints.
+* Interphalangeal joints of the toes.
+
+The anatomical reference may contain more joints than the animation skeleton. Map the important articulations to appropriate animation-rig joints.
+
+Do not create duplicate animation joints simply because the anatomical reference contains multiple articulations in one region.
+
+⸻
+
+7. JOINT MOVEMENT AND CONSTRAINTS
+
+Create a configurable joint-constraint engine.
+
+For each animation joint, define:
+
+* Primary rotation axis.
+* Secondary rotation axis.
+* Tertiary rotation axis, where applicable.
+* Minimum rotation.
+* Maximum rotation.
+* Rest rotation.
+* Preferred movement direction.
+* Optional translation limits.
+* Constraint type.
+
+Support:
+
+* Flexion.
+* Extension.
+* Hyperextension where anatomically appropriate.
+* Abduction.
+* Adduction.
+* Internal rotation.
+* External rotation.
+* Pronation.
+* Supination.
+* Circumduction.
+* Lateral flexion.
+* Axial rotation.
+* Dorsiflexion.
+* Plantarflexion.
+* Inversion.
+* Eversion.
+
+Use degrees in human-readable API data and convert to radians where required by Three.js or Blender.
+
+Do not apply the same movement limits to every joint.
+
+Joint limits must be joint-specific and based on configurable anatomical reference data.
+
+For complex joints, use multiple rotation axes and constraints instead of pretending that every joint is a simple hinge.
+
+Provide separate configurations for:
+
+1. Anatomical reference movement limits.
+2. Animation-rig movement limits.
+3. Character-specific movement restrictions.
+
+The system must be able to represent reduced mobility without changing the fundamental human bone hierarchy.
+
+⸻
+
+8. SKELETAL PROPORTION ENGINE
+
+Create a system that calculates bone positions and lengths based on character specifications.
+
+Input parameters must include:
+
+* Character height.
+* Age.
+* Sex-related anatomical profile, when specified.
+* Overall skeletal proportions.
+* Head-to-body ratio.
+* Shoulder width.
+* Pelvis width.
+* Torso length.
+* Arm length.
+* Forearm length.
+* Hand length.
+* Leg length.
+* Thigh length.
+* Lower-leg length.
+* Foot length.
+* Neck length.
+* Spine curvature profile.
+* Posture profile.
+
+Support standard body proportions and user-defined overrides.
+
+All proportions must be calculated from a consistent anatomical reference model.
+
+The engine must not independently randomize every bone.
+
+Use a coherent proportion system so that changing a character’s height or limb proportions updates the connected bones and joint locations consistently.
+
+The engine must preserve:
+
+* Bone continuity.
+* Correct parent-child relationships.
+* Joint alignment.
+* Anatomical plausibility.
+* Left-right symmetry unless intentional asymmetry is requested.
+
+Support controlled asymmetry for characters with specific physical characteristics, but never introduce asymmetry accidentally.
+
+⸻
+
+9. AGE-BASED SKELETON ADAPTATION
+
+The system must support age-specific skeleton profiles.
+
+Include:
+
+* Infant.
+* Toddler.
+* Child.
+* Adolescent.
+* Young adult.
+* Adult.
+* Middle-aged adult.
+* Elderly adult.
+
+Important: Do not create an elderly skeleton by arbitrarily shortening or randomly moving bones.
+
+An elderly human has the same broad skeletal organization as an adult, but may have age-related differences in posture, bone proportions, spinal curvature, joint mobility and movement capacity.
+
+For elderly profiles, support configurable characteristics such as:
+
+* Increased thoracic kyphosis.
+* Changes in lumbar curvature.
+* Forward-head posture.
+* Reduced hip extension.
+* Reduced shoulder mobility.
+* Reduced joint range of motion.
+* Changes in balance-related posture.
+* Age-related height reduction represented through plausible spinal and postural changes.
+
+Do not treat these characteristics as universal. They must be configurable.
+
+For infants, children and adolescents, use age-appropriate skeletal reference proportions and developmental profiles. Do not simply scale an adult skeleton down.
+
+Store the selected age profile and its modifications in the skeleton metadata.
+
+⸻
+
+10. SKELETON TEMPLATES
+
+Build a SkeletonTemplateManager.
+
+Provide initial templates for:
+
+* Adult neutral human.
+* Adult masculine-proportioned reference.
+* Adult feminine-proportioned reference.
+* Elderly adult.
+* Child.
+* Adolescent.
+* Athletic human.
+* Tall human.
+* Short human.
+
+Templates should be reusable base configurations.
+
+Each template must contain:
+
+* Bone hierarchy.
+* Default proportions.
+* Joint definitions.
+* Rest pose.
+* Joint constraints.
+* Coordinate conventions.
+* Standard bone naming.
+* Version information.
+
+Templates must not be treated as fixed final skeletons.
+
+Claude must be able to select a template and request modifications.
+
+For example:
+
+“Generate an elderly male skeleton, 175 cm tall, slim proportions, slightly forward-head posture, increased thoracic kyphosis and reduced hip extension.”
+
+The engine should select an appropriate adult reference template and adapt its parameters.
+
+It should return a generated skeleton with a complete record of the modifications made.
+
+⸻
+
+11. BONE HIERARCHY AND NAMING
+
+Create a stable hierarchy suitable for animation and retargeting.
+
+Use standardized names such as:
+
+* root
+* pelvis
+* spine_01
+* spine_02
+* spine_03
+* chest
+* neck_01
+* head
+* clavicle_l
+* upper_arm_l
+* forearm_l
+* hand_l
+* thumb_01_l
+* thumb_02_l
+* index_01_l
+* index_02_l
+* index_03_l
+* middle_01_l
+* ring_01_l
+* little_01_l
+* thigh_l
+* shin_l
+* foot_l
+* toe_l
+
+Create corresponding right-side bones.
+
+The hierarchy must be deterministic and consistent between generated characters.
+
+Do not change standard bone names based on character age or appearance.
+
+Keep anatomical names in the anatomical reference data and standardized rig names in the animation skeleton.
+
+Provide a mapping table between anatomical bone IDs and animation-rig bone IDs.
+
+⸻
+
+12. REST POSE GENERATION
+
+Generate a consistent default rest pose.
+
+Support:
+
+* T-pose.
+* A-pose.
+
+Use a configurable standard rest pose. The default animation-rig pose should be selected to support predictable character modeling, skin weighting and animation retargeting.
+
+Every generated skeleton must include:
+
+* Bone rest transforms.
+* Joint rest orientations.
+* Parent-relative transforms.
+* World transforms.
+* Correct limb alignment.
+* Correct left-right positioning.
+
+Do not use a visually plausible pose as a substitute for correct bone orientations.
+
+The engine must ensure that local bone axes are consistent across characters.
+
+⸻
+
+13. SKELETON VALIDATION ENGINE
+
+Build a dedicated SkeletonValidator.
+
+A generated skeleton must pass validation before it can be exported as a production-ready asset.
+
+Validate:
+
+Structural checks
+
+* Every bone has a unique ID.
+* Every required bone has a valid name.
+* Parent references exist.
+* Child references are valid.
+* There are no circular parent relationships.
+* The hierarchy has a valid root.
+* Every required joint connects valid bones.
+
+Geometric checks
+
+* Bone lengths are positive.
+* Bone positions are finite.
+* No invalid NaN or infinite transforms exist.
+* Joint locations are within configured tolerances of their connected bones.
+* Left and right limbs are correctly assigned.
+* Bone orientations are valid.
+* The hierarchy has no unintended disconnected sections.
+
+Anatomical checks
+
+* Required anatomical regions exist.
+* Spine ordering is correct.
+* Limb connections are correct.
+* Hand and foot digit structures are valid.
+* Joint types match the relevant articulations.
+* Proportions fall within configured plausibility ranges.
+
+Animation-rig checks
+
+* Standard bone names are present.
+* Rest pose is valid.
+* Joint axes are consistent.
+* Deforming bones have appropriate parent relationships.
+* No unexpected bone scaling or invalid transforms exist.
+* The rig can be imported into Three.js and Blender.
+
+Return a structured validation report with:
+
+* Overall status.
+* Passed checks.
+* Failed checks.
+* Warnings.
+* Error codes.
+* Suggested corrections.
+
+Do not silently repair major anatomical or hierarchy errors. Record every automatic correction.
+
+⸻
+
+14. THREE.JS SKELETON VIEWER
+
+Create a functional 3D skeleton viewer using Three.js.
+
+The viewer must support:
+
+* 3D rotation.
+* Zoom.
+* Pan.
+* Front view.
+* Back view.
+* Left view.
+* Right view.
+* Top view.
+* Bottom view.
+* Perspective view.
+* Orthographic view.
+
+Display the generated bones as 3D lines, cylinders or appropriate bone-shaped visual representations.
+
+The viewer must allow:
+
+* Selecting individual bones.
+* Highlighting the selected bone.
+* Viewing bone names.
+* Viewing bone lengths.
+* Viewing parent and child relationships.
+* Selecting a joint.
+* Viewing joint type.
+* Viewing joint movement limits.
+* Displaying joint axes.
+* Displaying the skeleton hierarchy.
+* Showing the rest pose.
+* Switching between T-pose and A-pose.
+* Showing anatomical and animation skeletons separately.
+
+The viewer must display actual generated skeleton data, not a hardcoded demonstration skeleton.
+
+Add a side panel containing the bone hierarchy and selected bone or joint information.
+
+⸻
+
+15. SKELETON GENERATION API
+
+Create a backend API that allows another AI system, including Claude through MCP, to request skeleton generation.
+
+The API must accept structured parameters.
+
+Example request:
+
+{
+“request_id”: “character_001”,
+“skeleton_type”: “animation_ready”,
+“template”: “elderly_adult”,
+“character”: {
+“age”: 75,
+“sex_profile”: “masculine”,
+“height_cm”: 175,
+“build”: “slim”,
+“posture”: {
+“type”: “slightly_hunched”,
+“forward_head”: true,
+“thoracic_kyphosis”: “increased”
+},
+“mobility”: {
+“hip_extension”: “reduced”,
+“shoulder_mobility”: “moderately_reduced”
+}
+},
+“options”: {
+“include_fingers”: true,
+“include_toes”: true,
+“include_facial_bones”: false,
+“include_joint_constraints”: true,
+“rest_pose”: “A_POSE”,
+“export_formats”: [“glb”, “gltf”, “json”]
+}
+}
+
+The API must return:
+
+* Generation status.
+* Skeleton ID.
+* Template used.
+* Bone count.
+* Joint count.
+* Height.
+* Rest pose.
+* Validation report.
+* Available export files.
+* Warnings and errors.
+
+Support asynchronous generation for expensive operations.
+
+Use job IDs and endpoints for checking generation status and retrieving completed assets.
+
+Provide endpoints such as:
+
+POST /api/skeleton/generate
+
+POST /api/skeleton/adapt
+
+GET /api/skeleton/templates
+
+GET /api/skeleton/{skeletonId}
+
+GET /api/skeleton/{skeletonId}/hierarchy
+
+GET /api/skeleton/{skeletonId}/joints
+
+GET /api/skeleton/{skeletonId}/validate
+
+GET /api/skeleton/{skeletonId}/export?format=glb
+
+GET /api/jobs/{jobId}
+
+POST /api/jobs/{jobId}/cancel
+
+Use schema validation for all requests. Reject invalid inputs with clear error messages.
+
+⸻
+
+16. FILE EXPORT SYSTEM
+
+The primary export must be GLB.
+
+GLB requirements
+
+Export a valid glTF 2.0 binary file containing:
+
+* Bone nodes.
+* Parent-child hierarchy.
+* Rest-pose transforms.
+* Correct node transforms.
+* Consistent bone naming.
+* Appropriate skeleton root.
+* Appropriate joint nodes.
+
+For a skeleton-only GLB, do not invent a body mesh or false skin weights.
+
+Where a skin object is included, ensure that its joint list and inverse bind matrices are valid and that it is connected to an actual skinned mesh when required by the export pipeline.
+
+The GLB must be compatible with:
+
+* Blender.
+* Three.js GLTFLoader.
+* Future body-mesh generation.
+* Future skin-weight generation.
+* Future animation systems.
+
+JSON requirements
+
+Also export a complete JSON definition containing:
+
+* Full bone data.
+* Anatomical bone data.
+* Animation bone data.
+* Joint definitions.
+* Joint constraints.
+* Parent-child hierarchy.
+* Bone mapping.
+* Rest-pose transforms.
+* Character proportions.
+* Age profile.
+* Coordinate system.
+* Unit conventions.
+* Template information.
+* Validation report.
+* Version information.
+
+The JSON file is the authoritative source for the skeleton’s extended anatomical and joint metadata.
+
+glTF requirements
+
+Allow .gltf export with the associated binary and resource files where needed.
+
+FBX and Blender
+
+Treat FBX and native Blender project export as optional future integrations. Do not claim to produce a valid FBX or .blend until the relevant exporter or Blender worker is implemented and tested.
+
+⸻
+
+17. MCP CONNECTOR READINESS
+
+The skeleton engine must be designed so that a separate MCP server can expose its functionality to Claude.
+
+Prepare typed, documented service functions for:
+
+* analyze_skeleton_request
+* list_skeleton_templates
+* generate_skeleton
+* adapt_skeleton
+* get_skeleton
+* get_bone_hierarchy
+* get_bone_details
+* get_joint_details
+* get_joint_constraints
+* modify_bone
+* modify_joint
+* change_rest_pose
+* validate_skeleton
+* export_skeleton_glb
+* export_skeleton_gltf
+* export_skeleton_json
+* get_skeleton_job_status
+* retrieve_skeleton_asset
+
+Each operation must accept validated structured parameters and return predictable structured responses.
+
+Do not provide unrestricted file-system access or arbitrary code execution through MCP.
+
+Use controlled functions, validation, authentication, job tracking and safe file handling.
+
+⸻
+
+18. EXAMPLE GENERATION WORKFLOW
+
+When Claude requests:
+
+“Create a 75-year-old man, 175 cm tall, slim build, slightly hunched posture.”
+
+The application must:
+
+1. Parse the structured request.
+2. Select the elderly-adult reference template.
+3. Load the anatomical reference structure.
+4. Load the standardized animation skeleton.
+5. Adapt skeletal proportions to the specified height and build.
+6. Adjust posture according to the requested characteristics.
+7. Position and orient the bones.
+8. Generate the joints.
+9. Apply joint-specific movement constraints.
+10. Generate the rest pose.
+11. Check the bone hierarchy.
+12. Validate all bone and joint positions.
+13. Check left-right consistency.
+14. Produce the anatomical-to-animation mapping.
+15. Generate the GLB file.
+16. Generate the complete JSON metadata file.
+17. Generate the glTF file.
+18. Return the validation report and asset references.
+
+The result must be a real, structured 3D skeleton asset, not an image of a skeleton.
+
+⸻
+
+19. IMPORTANT DEVELOPMENT RESTRICTIONS
+
+Do not build the following modules in this development stage:
+
+* Human body mesh generation.
+* Skin geometry.
+* Skin textures.
+* Hair.
+* Clothing.
+* Facial appearance.
+* Automatic body skinning.
+* Full character assembly.
+* Final character animation generation.
+
+Those will be separate development stages.
+
+However, design the skeleton data and exports so that future modules can attach body geometry, generate vertex weights, add materials, create animations and export complete human characters without rebuilding the skeleton.
+
+Do not create fake functionality or placeholder export buttons.
+
+Do not return a successful generation status when no actual skeleton has been generated.
+
+Do not use random disconnected bones to simulate a human skeleton.
+
+Do not hardcode the same skeleton for every character.
+
+Do not allow different character templates to use incompatible bone naming or coordinate conventions.
+
+Do not silently ignore invalid anatomical requests.
+
+⸻
+
+20. DEVELOPMENT AND TESTING REQUIREMENTS
+
+Build the project in stages.
+
+Stage 1: Skeleton data model and coordinate system.
+
+Stage 2: Anatomical reference skeleton.
+
+Stage 3: Animation-ready skeleton and hierarchy.
+
+Stage 4: Joint definitions and constraints.
+
+Stage 5: Proportion and age adaptation.
+
+Stage 6: Rest-pose generation.
+
+Stage 7: Validation engine.
+
+Stage 8: Three.js visualization.
+
+Stage 9: GLB, glTF and JSON export.
+
+Stage 10: API and MCP readiness.
+
+After each stage, run tests before continuing.
+
+Create unit tests for:
+
+* Bone creation.
+* Parent-child relationships.
+* Joint creation.
+* Bone lengths.
+* Transform calculations.
+* Left-right symmetry.
+* Age-profile adaptation.
+* Rest-pose generation.
+* Constraint definitions.
+* Invalid hierarchy detection.
+* GLB export.
+* GLB import into Three.js.
+
+Include a test that generates an elderly adult skeleton at 175 cm and verifies that the generated bones, joints, hierarchy, metadata and exported GLB are valid.
+
+Include a test that generates an adult skeleton and a child skeleton and verifies that the child uses an age-appropriate proportion profile rather than a uniformly scaled adult skeleton.
+
+⸻
+
+21. FINAL DELIVERABLE
+
+Deliver a working Human Skeleton and Joint Generation Engine with:
+
+1. Anatomical reference skeleton.
+2. Animation-ready skeleton.
+3. Complete bone hierarchy.
+4. Joint-generation system.
+5. Joint movement constraints.
+6. Bone proportion engine.
+7. Age-based adaptation.
+8. Rest-pose generation.
+9. Skeleton validation.
+10. Three.js skeleton viewer.
+11. Skeleton-generation API.
+12. GLB export.
+13. glTF export.
+14. JSON metadata export.
+15. MCP-ready service functions.
+16. Technical documentation.
+17. Automated tests.
+
+The most important requirement is that the generated skeleton must be structurally correct, anatomically coherent, reusable, compatible with Blender and Three.js, and ready for the next stage of body-mesh generation and skinning.
+
+Build the actual functional engine, not just the interface.
+
+Before declaring the project complete, demonstrate a generated skeleton in the 3D viewer, export a GLB, load that GLB back into Three.js, and verify its bone hierarchy and transforms.

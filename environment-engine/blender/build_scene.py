@@ -75,7 +75,7 @@ def build(s,out):
     oak=mat("Oiled natural oak","#A8794F",.38,texture=7,bump=.2)
     walnut=mat("Walnut veneer","#81502F",.32,texture=5,bump=.16)
     dark=mat("Dark stained timber","#49372A",.42,texture=8)
-    chalk=mat("Matte forest-green chalkboard","#183F35",.9,texture=48)
+    chalk=mat("Matte forest-green chalkboard","#123F32",.96)
     ivory=mat("Warm ivory enamel","#F2EBDD",.32)
     steel=mat("Graphite powder-coated steel","#343B40",.3,.55,texture=18)
     glass=mat("Blue-grey architectural glass","#A8D4E5",.18,0)
@@ -86,7 +86,7 @@ def build(s,out):
     glass_bsdf.inputs["Base Color"].default_value=(0.48,0.68,0.74,1)
     transparent=gn.new("ShaderNodeBsdfTransparent")
     glass_mix=gn.new("ShaderNodeMixShader")
-    glass_mix.inputs[0].default_value=.08
+    glass_mix.inputs[0].default_value=.025
     gl.new(transparent.outputs["BSDF"],glass_mix.inputs[1])
     gl.new(glass_bsdf.outputs["BSDF"],glass_mix.inputs[2])
     gl.new(glass_mix.outputs["Shader"],gn.get("Material Output").inputs["Surface"])
@@ -123,10 +123,10 @@ def build(s,out):
     box("Chalkboard enamel surface",(0,hd-.045,bz),(bw,.035,bh),chalk,.012)
     box("Chalk tray",(0,hd-.015,bz-bh/2-.11),(bw+.12,.17,.075),walnut,.012)
     white=mat("Chalk pigment","#F4F0DF",.95)
-    for txt,z,size in [("WELCOME TO CLASS",bz+.23,.22),("READ  •  THINK  •  CREATE",bz-.18,.12)]:
+    for txt,z,size in [("WELCOME TO CLASS",bz+.23,.28),("READ  •  THINK  •  CREATE",bz-.18,.16)]:
         f=bpy.data.curves.new("Chalk lettering","FONT"); f.body=txt; f.size=size; f.extrude=.0008
         o=bpy.data.objects.new("Chalk lettering",f); bpy.context.collection.objects.link(o)
-        o.location=(-bw*.36,hd-.024,z); o.rotation_euler=(math.radians(90),0,0); f.materials.append(white)
+        o.location=(-bw*.36,hd-.069,z); o.rotation_euler=(math.radians(90),0,0); f.materials.append(white)
     # Real exterior scene beyond the windows: layered terrain, trees and distant buildings.
     sky=mat("Exterior sky","#9FC7D8",.96)
     grass=mat("Distant green hills","#66845C",.98,texture=12)

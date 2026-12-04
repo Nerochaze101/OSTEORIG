@@ -9,6 +9,7 @@ import { bodyTemplateManager } from './BodyTemplateManager';
 import { bodyParameterEngine } from './BodyParameterEngine';
 import { bodyProportionEngine } from './BodyProportionEngine';
 import { bodyGeometryGenerator } from './BodyGeometryGenerator';
+import { bodySkinningEngine } from './BodySkinningEngine';
 import { bodySkeletonFittingEngine, bodyTopologyValidator } from './BodySkeletonFittingEngine';
 
 export class BodyGenerationService {
@@ -19,7 +20,8 @@ export class BodyGenerationService {
     const { template, params } = bodyParameterEngine.buildParameters(req);
     bodyProportionEngine.calculateProportions(params);
 
-    const mesh = bodyGeometryGenerator.generateMesh(params, 'standard');
+    const surfaceMesh = bodyGeometryGenerator.generateMesh(params, 'standard');
+    const mesh = bodySkinningEngine.bind(surfaceMesh, skeleton.animationBones);
     const { landmarkPositions, fitValidation } = bodySkeletonFittingEngine.fitBodyToSkeleton(skeleton, mesh);
     const topologyValidation = bodyTopologyValidator.validateTopology(mesh);
 
@@ -28,7 +30,7 @@ export class BodyGenerationService {
       bodyId,
       skeletonId: skeleton.metadata.skeletonId,
       templateId: template.id,
-      generatorVersion: '1.0.0',
+      generatorVersion: '1.1.0-skinning-foundation',
       creationTimestamp: new Date().toISOString(),
       heightCm: params.heightCm,
       ageGroup: params.ageGroup,

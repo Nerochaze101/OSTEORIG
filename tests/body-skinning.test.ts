@@ -52,4 +52,31 @@ describe('BodySkinningEngine', () => {
     const invalid = { ...mesh, primitives: [{ ...mesh.primitives[0], positions: [NaN, 0, 0, 0, 0, 0] }] };
     expect(() => new BodySkinningEngine().bind(invalid, [bone('spine', [0,0,0], [0,1,0])])).toThrow(/non-finite/);
   });
+
+  it('blends adjacent bones at a shared joint instead of creating a hard weight seam', () => {
+    const jointMesh: GeneratedBodyMesh = {
+      vertexCount: 1,
+      triangleCount: 0,
+      materialSlots: ['skin'],
+      boundingCenter: [0, 1, 0],
+      boundingSize: [0, 0, 0],
+      primitives: [{
+        regionName: 'joint_boundary',
+        materialIndex: 0,
+        positions: [0, 1, 0],
+        normals: [0, 1, 0],
+        uvs: [0, 0],
+        indices: [],
+      }],
+    };
+    const result = new BodySkinningEngine().bind(jointMesh, [
+      bone('upper', [0, 0, 0], [0, 1, 0]),
+      bone('lower', [0, 1, 0], [0, 2, 0]),
+    ]);
+    expect(result.weights0[0]).toBeCloseTo(0.5, 5);
+    expect(result.weights0[1]).toBeCloseTo(0.5, 5);
+    expect(result.weights0[2]).toBe(0);
+    expect(result.weights0[3]).toBe(0);
+  });
+
 });

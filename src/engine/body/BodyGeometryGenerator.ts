@@ -7,6 +7,7 @@
  * disconnected region lofts.
  */
 
+import type { BoneRecord } from '../types';
 import type { BodyParameters, BodyQualityLevel, GeneratedBodyMesh, MeshPrimitiveData } from './bodyTypes';
 
 type Point3 = [number, number, number];
@@ -40,7 +41,7 @@ function smoothUnion(a: number, b: number, blend: number): number {
   return Math.min(a, b) - h * h * blend * 0.25;
 }
 
-function buildAnatomicalField(params: BodyParameters, height: number): Field {
+function buildAnatomicalField(params: BodyParameters, height: number, animationBones: BoneRecord[] = []): Field {
   const r = params.regions;
   const verticalScale = height / Math.max(
     0.5,
@@ -58,6 +59,30 @@ function buildAnatomicalField(params: BodyParameters, height: number): Field {
     : params.postureProfile.thoracicKyphosis === 'increased' ? 0.032
       : params.postureProfile.thoracicKyphosis === 'reduced' ? -0.012 : 0;
   const headForward = params.postureProfile.forwardHead ? 0.035 : 0;
+  const boneByName = new Map(animationBones.map((bone) => [bone.name, bone]));
+  const bonePoint = (name: string, end: 'head' | 'tail', fallback: Point3): Point3 => {
+    const bone = boneByName.get(name);
+    const point = bone ? (end === 'head' ? bone.headPosition : bone.tailPosition) : fallback;
+    return [point[0], point[1], point[2]];
+  };
+  const midpoint = (a: Point3, b: Point3): Point3 => [
+    (a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5, (a[2] + b[2]) * 0.5,
+  ];
+  const pelvisHead = bonePoint('pelvis', 'head', [0, hipY, 0]);
+  const pelvisTail = bonePoint('pelvis', 'tail', [0, hipY + 0.08, 0]);
+  const chestHead = bonePoint('chest', 'head', [0, chestY - 0.08, 0]);
+  const chestTail = bonePoint('chest', 'tail', [0, shoulderY, 0]);
+  const torsoCenter = midpoint(pelvisTail, chestHead);
+  const chestCenter = midpoint(chestHead, chestTail);
+  const shoulderCenter = midpoint(
+    bonePoint('upper_arm_l', 'head', [shoulderX, shoulderY, 0]),
+    bonePoint('upper_arm_r', 'head', [-shoulderX, shoulderY, 0]),
+  );
+  const neckStart = bonePoint('neck_01', 'head', [0, shoulderY, 0]);
+  const neckEnd = bonePoint('neck_02', 'tail', [0, neckTopY, headForward * 0.55]);
+  const headStart = bonePoint('head', 'head', [0, neckTopY, headForward]);
+  const headEnd = bonePoint('head', 'tail', [0, neckTopY + r.headHeight * verticalScale, headForward]);
+  const headCenter = midpoint(headStart, headEnd);
   const hipX = r.hipWidth * 0.235;
   const shoulderX = r.shoulderWidth * 0.48;
   const upperLength = r.upperArmLength * verticalScale;
@@ -73,35 +98,33 @@ function buildAnatomicalField(params: BodyParameters, height: number): Field {
     shapes.push((x, y, z) => capsuleDistance(x, y, z, a, b, radius));
 
   // Pelvic bowl, gluteal mass, abdomen, rib cage, and shoulder transition.
-  addEllipsoid([0, hipY + 0.035, -0.012], [r.hipWidth * 0.53, r.torsoLength * verticalScale * 0.19, r.waistDepth * 0.62]);
-  addEllipsoid([0, hipY + 0.015, -0.045], [r.hipWidth * 0.50, r.torsoLength * verticalScale * 0.17, r.waistDepth * 0.60]);
-  addEllipsoid([0, torsoMidY, 0.006], [r.waistWidth * 0.52, r.torsoLength * verticalScale * 0.22, r.waistDepth * 0.56]);
-  addEllipsoid([0, chestY, kyphosis], [r.chestWidth * 0.53, r.torsoLength * verticalScale * 0.27, r.chestDepth * 0.56]);
-  addEllipsoid([0, shoulderY - 0.025, kyphosis * 0.65], [r.shoulderWidth * 0.50, r.torsoLength * verticalScale * 0.13, r.chestDepth * 0.48]);
+  const leftHip = bonePoint('thigh_l', 'head', [hipX, hipY, 0]);
+  const rightHip = bonePoint('thigh_r', 'head', [-hipX, hipY, 0]);
+  const pelvisCenter = midpoint(leftHip, rightHip);
+  addEllipsoid([pelvisCenter[0], pelvisCenter[1] + 0.035, pelvisCenter[2] - 0.012], [r.hipWidth * 0.53, r.torsoLength * verticalScale * 0.19, r.waistDepth * 0.62]);
+  addEllipsoid([pelvisCenter[0], pelvisCenter[1] + 0.015, pelvisCenter[2] - 0.045], [r.hipWidth * 0.50, r.torsoLength * verticalScale * 0.17, r.waistDepth * 0.60]);
+  addEllipsoid([torsoCenter[0], torsoCenter[1], torsoCenter[2] + 0.006], [r.waistWidth * 0.52, r.torsoLength * verticalScale * 0.22, r.waistDepth * 0.56]);
+  addEllipsoid([chestCenter[0], chestCenter[1], chestCenter[2] + kyphosis], [r.chestWidth * 0.53, r.torsoLength * verticalScale * 0.27, r.chestDepth * 0.56]);
+  addEllipsoid([shoulderCenter[0], shoulderCenter[1] - 0.025, shoulderCenter[2] + kyphosis * 0.65], [r.shoulderWidth * 0.50, r.torsoLength * verticalScale * 0.13, r.chestDepth * 0.48]);
 
   // Neck and cranium; forward-head posture shifts the head without detaching it.
-  addCapsule([0, shoulderY - 0.025, 0], [0, neckTopY, headForward * 0.55], r.neckThickness * 0.43);
-  addEllipsoid([0, headCenterY, headForward], [r.headWidth * 0.52, r.headHeight * verticalScale * 0.52, r.headDepth * 0.52]);
-  addEllipsoid([0, headCenterY - r.headHeight * verticalScale * 0.20, headForward + r.headDepth * 0.10], [r.jawWidth * 0.52, r.headHeight * verticalScale * 0.27, r.headDepth * 0.46]);
+  addCapsule(neckStart, neckEnd, r.neckThickness * 0.43);
+  addEllipsoid(headCenter, [r.headWidth * 0.52, r.headHeight * verticalScale * 0.52, r.headDepth * 0.52]);
+  addEllipsoid([headCenter[0], headCenter[1] - r.headHeight * verticalScale * 0.20, headCenter[2] + r.headDepth * 0.10], [r.jawWidth * 0.52, r.headHeight * verticalScale * 0.27, r.headDepth * 0.46]);
 
   // Deltoids, upper arms, forearms, wrists, and palms in a relaxed A-pose.
   for (const side of [-1, 1]) {
-    const shoulder: Point3 = [side * shoulderX, shoulderY - 0.035, 0];
-    const elbow: Point3 = [
-      shoulder[0] + side * upperLength * armOut,
-      shoulder[1] - upperLength * armDrop,
-      0.006,
-    ];
-    const wrist: Point3 = [
-      elbow[0] + side * foreLength * armOut,
-      elbow[1] - foreLength * armDrop,
-      0.012,
-    ];
-    const palm: Point3 = [
-      wrist[0] + side * handLength * 0.24,
-      wrist[1] - handLength * 0.68,
-      0.018,
-    ];
+    const suffix = side > 0 ? 'l' : 'r';
+    const shoulder: Point3 = bonePoint(`upper_arm_${suffix}`, 'head', [side * shoulderX, shoulderY - 0.035, 0]);
+    const elbow: Point3 = bonePoint(`upper_arm_${suffix}`, 'tail', [
+      shoulder[0] + side * upperLength * armOut, shoulder[1] - upperLength * armDrop, 0.006,
+    ]);
+    const wrist: Point3 = bonePoint(`forearm_${suffix}`, 'tail', [
+      elbow[0] + side * foreLength * armOut, elbow[1] - foreLength * armDrop, 0.012,
+    ]);
+    const palm: Point3 = bonePoint(`hand_${suffix}`, 'tail', [
+      wrist[0] + side * handLength * 0.24, wrist[1] - handLength * 0.68, 0.018,
+    ]);
     addEllipsoid([shoulder[0], shoulder[1] + 0.005, shoulder[2]], [r.upperArmThickness * 0.78, r.upperArmThickness * 0.82, r.upperArmThickness * 0.85]);
     addCapsule(shoulder, elbow, r.upperArmThickness * 0.48);
     addEllipsoid(elbow, [r.upperArmThickness * 0.48, r.upperArmThickness * 0.48, r.upperArmThickness * 0.48]);
@@ -121,17 +144,19 @@ function buildAnatomicalField(params: BodyParameters, height: number): Field {
 
   // Gluteal/hip transitions, thighs, knees, calves, ankles, and feet.
   for (const side of [-1, 1]) {
+    const suffix = side > 0 ? 'l' : 'r';
     const x = side * hipX;
-    const hip: Point3 = [x, hipY + 0.015, -0.004];
-    const knee: Point3 = [x * 1.02, kneeY, 0.006];
-    const ankle: Point3 = [x * 1.04, ankleY, 0.012];
+    const hip: Point3 = bonePoint(`thigh_${suffix}`, 'head', [x, hipY + 0.015, -0.004]);
+    const knee: Point3 = bonePoint(`thigh_${suffix}`, 'tail', [x * 1.02, kneeY, 0.006]);
+    const ankle: Point3 = bonePoint(`shin_${suffix}`, 'tail', [x * 1.04, ankleY, 0.012]);
+    const footEnd: Point3 = bonePoint(`foot_${suffix}`, 'tail', [x * 1.04, ankleY - 0.005, 0.18]);
     const thighRadius = r.thighCircumference / (2 * Math.PI);
     const calfRadius = r.calfCircumference / (2 * Math.PI);
     addEllipsoid([x, hipY + 0.01, -0.025], [r.thighCircumference * 0.19, r.thighLength * verticalScale * 0.23, r.thighCircumference * 0.19]);
     addCapsule(hip, knee, thighRadius * 0.98);
     addEllipsoid(knee, [thighRadius * 0.88, thighRadius * 0.90, thighRadius * 0.88]);
     addCapsule(knee, ankle, calfRadius * 1.06);
-    addEllipsoid([x * 1.04, ankleY - 0.005, 0.045], [r.footWidth * 0.52, 0.055 * verticalScale, r.footLength * 0.53]);
+    addEllipsoid(midpoint(ankle, footEnd), [r.footWidth * 0.52, 0.055 * verticalScale, r.footLength * 0.53]);
     addEllipsoid([x * 1.04, ankleY + 0.012, -0.005], [calfRadius * 0.72, calfRadius * 0.92, calfRadius * 0.72]);
   }
 
@@ -143,7 +168,7 @@ function buildAnatomicalField(params: BodyParameters, height: number): Field {
 }
 
 export class BodyGeometryGenerator {
-  generateMesh(params: BodyParameters, quality: BodyQualityLevel = 'standard'): GeneratedBodyMesh {
+  generateMesh(params: BodyParameters, quality: BodyQualityLevel = 'standard', animationBones: BoneRecord[] = []): GeneratedBodyMesh {
     const height = params.heightCm / 100;
     const nx = quality === 'high' ? 56 : quality === 'standard' ? 44 : 32;
     const ny = quality === 'high' ? 112 : quality === 'standard' ? 88 : 64;
@@ -156,7 +181,7 @@ export class BodyGeometryGenerator {
     const dx = (bounds.maxX - bounds.minX) / nx;
     const dy = (bounds.maxY - bounds.minY) / ny;
     const dz = (bounds.maxZ - bounds.minZ) / nz;
-    const field = buildAnatomicalField(params, height);
+    const field = buildAnatomicalField(params, height, animationBones);
     const grid = new Float32Array((nx + 1) * (ny + 1) * (nz + 1));
     const gridIndex = (x: number, y: number, z: number) => (z * (ny + 1) + y) * (nx + 1) + x;
 

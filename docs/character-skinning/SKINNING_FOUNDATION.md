@@ -6,7 +6,8 @@
 - Polygonizes the implicit field with marching tetrahedra and caches shared grid-edge intersections. The geometry test verifies that every undirected mesh edge is used by exactly two triangles.
 - Produces one continuous body primitive with finite positions/normals and bounds derived from the generated vertices.
 - Computes four deterministic influences per vertex from the closest points on deforming animation-bone segments. Weights are finite, non-negative, and normalized.
-- Stores the complete animation-bone hierarchy, ordered skin-joint node indices, and inverse bind matrices in the generated body package.
+- Builds local rig-node transforms from each bone's actual world-space head/tail segment; the skeleton generator's placeholder local transforms are not trusted. Computes inverse bind matrices from those world bind transforms.
+- Positions pelvis, torso, chest, neck, head, shoulders, arms, hips, knees, ankles, and feet from the generated animation skeleton landmarks, and derives sampling bounds from the skeleton extents.
 - Exports glTF 2.0 binary with `JOINTS_0`, `WEIGHTS_0`, a `skins` entry, joint nodes, and `inverseBindMatrices`.
 - Builds a Three.js `SkinnedMesh` in the viewport and provides a mesh-only view mode.
 

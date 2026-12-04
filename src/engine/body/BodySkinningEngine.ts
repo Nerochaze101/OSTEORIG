@@ -60,7 +60,12 @@ export class BodySkinningEngine {
       name: bone.name,
       head: bone.headPosition,
       tail: bone.tailPosition,
-      zeroLength: distanceSquaredToSegment(bone.headPosition, bone.headPosition, bone.tailPosition) <= EPSILON_SQUARED,
+      zeroLength: (() => {
+        const dx = bone.tailPosition[0] - bone.headPosition[0];
+        const dy = bone.tailPosition[1] - bone.headPosition[1];
+        const dz = bone.tailPosition[2] - bone.headPosition[2];
+        return dx * dx + dy * dy + dz * dz <= EPSILON_SQUARED;
+      })(),
     }));
     const zeroLengthBones = segments.filter((segment) => segment.zeroLength).map((segment) => segment.name);
     const joints0: number[] = [];

@@ -3,7 +3,7 @@
  */
 
 import { skeletonPipeline } from '../SkeletonPipeline';
-import type { GeneratedBodyPackage } from './bodyTypes';
+import type { BodySkinRig, GeneratedBodyPackage } from './bodyTypes';
 import type { GenerateBodyRequest } from './BodyParameterEngine';
 import { bodyTemplateManager } from './BodyTemplateManager';
 import { bodyParameterEngine } from './BodyParameterEngine';
@@ -23,6 +23,38 @@ export class BodyGenerationService {
     const surfaceMesh = bodyGeometryGenerator.generateMesh(params, 'standard');
     const mesh = bodySkinningEngine.bind(surfaceMesh, skeleton.animationBones);
     const { landmarkPositions, fitValidation } = bodySkeletonFittingEngine.fitBodyToSkeleton(skeleton, mesh);
+
+    // Preserve the exact rig hierarchy and inverse bind matrices needed by glTF skin export.
+    const animationBones = skeleton.animationBones;
+    const boneIndexById = new Map(animationBones.map((bone, index) => [bone.id, index]));
+    const skinRig: BodySkinRig = {
+      nodes: animationBones.map((bone) => ({
+        name: bone.name,
+        parentIndex: bone.parentId === null ? null : (boneIndexById.get(bone.parentId) ?? null),
+        translation: bone.localPosition,
+        rotation: bone.localRotation,
+        scale: [1, 1, 1],
+      })),
+      jointNodeIndices: mesh.jointNames.map((jointName) => {
+        const index = animationBones.findIndex((bone) => bone.name === jointName && bone.isDeforming);
+        if (index < 0) throw new Error(`Skin joint '${jointName}' is missing from the animation skeleton.`);
+        return index;
+      }),
+      inverseBindMatrices: mesh.jointNames.map((jointName) => {
+        const bone = animationBones.find((item) => item.name === jointName && item.isDeforming);
+        const matrix = bone?.restTransform.inverseBindMatrix;
+        if (!matrix || matrix.length !== 16 || !matrix.every(Number.isFinite)) {
+          throw new Error(`Skin joint '${jointName}' has an invalid inverse bind matrix.`);
+        }
+        return matrix;
+      }),
+      skeletonRootNodeIndex: (() => {
+        const roots = animationBones
+          .map((bone, index) => ({ bone, index }))
+          .filter(({ bone }) => bone.parentId === null || !boneIndexById.has(bone.parentId));
+        return roots.length === 1 ? roots[0].index : null;
+      })(),
+    };
     const topologyValidation = bodyTopologyValidator.validateTopology(mesh);
 
     const bodyId = `body_${Math.random().toString(36).substring(2, 10)}`;
@@ -48,7 +80,7 @@ export class BodyGenerationService {
       topologyValidation,
       skeletonFitValidation: fitValidation,
       generationStatus: topologyValidation.status === 'failed' ? 'failed' : fitValidation.status === 'aligned' ? 'completed' : 'fitting_warning',
-      meshData: mesh,
+      meshData: mesh,\n      skinRig,
     };
 
     this.bodies.set(bodyId, pkg);

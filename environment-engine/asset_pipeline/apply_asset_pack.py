@@ -79,6 +79,7 @@ scene["asset_provider"]="Poly Haven"; scene["asset_license"]="CC0 1.0"
 scene["asset_attribution"]="Powered by Poly Haven"
 scene["asset_manifest"]="asset-pack/manifest.json"
 scene["pbr_material_assignments"]=json.dumps(applied)
+bpy.ops.file.pack_all()
 bpy.ops.wm.save_as_mainfile(filepath=blend_path)
 out=os.path.join(os.path.dirname(blend_path),"environment.glb")
 bpy.ops.export_scene.gltf(filepath=out,export_format="GLB",export_apply=True,export_image_format="AUTO")

@@ -65,23 +65,40 @@ def main():
             manifest["hdris"].append({"id":aid,"name":meta.get("name",aid),"path":dest.as_posix(),
                                       "url":info["url"],"sha256":digest,"size":dest.stat().st_size})
     else: manifest["notes"].append("No daylight HDRI candidate found")
-    models=get_json(API+"/assets?type=models"); candidates=[]
+    models=get_json(API+"/assets?type=models")
+    # Prefer actual classroom assets, not generic furniture.
+    preferred=["SchoolDesk_01","SchoolChair_01"]
+    ordered=[(aid,models[aid]) for aid in preferred if aid in models]
+    candidates=[]
     keys=("chair","desk","table","book","bookshelf","school","lamp")
     for aid,m in models.items():
+        if aid in preferred: continue
         s=" ".join([aid,m.get("name",""),m.get("description",""),m.get("category","")]+m.get("tags",[])).lower()
         hits=[k for k in keys if k in s]
-        if hits: candidates.append((len(hits),int(m.get("download_count",0)),aid,m,hits))
-    for _,_,aid,meta,hits in sorted(candidates,reverse=True)[:5]:
+        if hits: candidates.append((len(hits),int(m.get("download_count",0)),aid,m))
+    ordered += [(aid,m) for _,_,aid,m in sorted(candidates,reverse=True)[:3]]
+    for aid,meta in ordered:
         found=list(walk_files(get_json(API+"/files/"+aid)))
-        matches=[(p,v) for p,v in found if any(str(x).lower() in ("gltf","glb") for x in p)]
-        matches.sort(key=lambda x:(0 if "glb" in " ".join(x[0]).lower() else 1,
-                                   0 if "1k" in " ".join(x[0]).lower() else 1))
-        if not matches: continue
-        trail,info=matches[0]; ext=".glb" if "glb" in " ".join(trail).lower() else ".gltf"
-        dest=ROOT/"models"/(re.sub(r"[^a-zA-Z0-9_-]","_",aid)+ext)
-        digest=download(info["url"],dest)
-        manifest["models"].append({"id":aid,"name":meta.get("name",aid),"matched_terms":hits,
-                                   "path":dest.as_posix(),"url":info["url"],"sha256":digest,"size":dest.stat().st_size})
+        glb=[(p,v) for p,v in found if p and "glb" in " ".join(p).lower()]
+        gltf=[(p,v) for p,v in found if p and "gltf" in " ".join(p).lower()]
+        if glb:
+            trail,info=glb[0]; dest=ROOT/"models"/aid/(aid+".glb")
+            digest=download(info["url"],dest)
+            manifest["models"].append({"id":aid,"name":meta.get("name",aid),"path":dest.as_posix(),
+                "format":"glb","url":info["url"],"sha256":digest,"size":dest.stat().st_size})
+        elif gltf:
+            trail,info=gltf[0]; root=trail[0]; model_root=ROOT/"models"/aid; downloaded=[]
+            # Preserve the full glTF folder layout, including .bin and texture dependencies.
+            for subtrail,subinfo in found:
+                if subtrail and subtrail[0]==root:
+                    relative=Path(*subtrail[1:])
+                    if not relative.parts: continue
+                    dest=model_root/relative; digest=download(subinfo["url"],dest)
+                    downloaded.append({"path":dest.as_posix(),"url":subinfo["url"],
+                        "sha256":digest,"size":dest.stat().st_size})
+            gltf_path=model_root/Path(*trail[1:])
+            manifest["models"].append({"id":aid,"name":meta.get("name",aid),"path":gltf_path.as_posix(),
+                "format":"gltf","url":info["url"],"files":downloaded})
     (ROOT/"manifest.json").write_text(json.dumps(manifest,indent=2),encoding="utf-8")
     print(json.dumps({"texture_assets":len(manifest["assets"]),"models":len(manifest["models"]),
                       "hdris":len(manifest["hdris"]),"notes":manifest["notes"]},indent=2))

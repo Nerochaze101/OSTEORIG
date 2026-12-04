@@ -35,4 +35,44 @@ describe('BodyGeometryGenerator continuous surface', () => {
     }
     expect([...edgeUse.values()].every((count) => count === 2)).toBe(true);
   });
+
+  it('uses supplied skeleton landmarks instead of template-only body placement', () => {
+    const { params } = bodyParameterEngine.buildParameters({
+      skeleton_id: 'anchored-geometry-test',
+      template_id: 'adult_male',
+      height_cm: 178,
+    });
+    const offset: [number, number, number] = [0.24, 0.18, 0.11];
+    const source: Array<[string, [number, number, number], [number, number, number]]> = [
+      ['pelvis', [0, 0.92, 0], [0, 1.02, 0]],
+      ['chest', [0, 1.28, 0], [0, 1.48, 0]],
+      ['neck_01', [0, 1.48, 0], [0, 1.55, 0]],
+      ['neck_02', [0, 1.55, 0], [0, 1.62, 0]],
+      ['head', [0, 1.62, 0], [0, 1.78, 0]],
+      ['upper_arm_l', [0.22, 1.43, 0], [0.48, 1.22, 0]],
+      ['forearm_l', [0.48, 1.22, 0], [0.69, 1.02, 0]],
+      ['hand_l', [0.69, 1.02, 0], [0.78, 0.91, 0]],
+      ['upper_arm_r', [-0.22, 1.43, 0], [-0.48, 1.22, 0]],
+      ['forearm_r', [-0.48, 1.22, 0], [-0.69, 1.02, 0]],
+      ['hand_r', [-0.69, 1.02, 0], [-0.78, 0.91, 0]],
+      ['thigh_l', [0.11, 0.91, 0], [0.11, 0.49, 0]],
+      ['shin_l', [0.11, 0.49, 0], [0.11, 0.08, 0]],
+      ['foot_l', [0.11, 0.08, 0], [0.11, 0.04, 0.18]],
+      ['thigh_r', [-0.11, 0.91, 0], [-0.11, 0.49, 0]],
+      ['shin_r', [-0.11, 0.49, 0], [-0.11, 0.08, 0]],
+      ['foot_r', [-0.11, 0.08, 0], [-0.11, 0.04, 0.18]],
+    ];
+    const bones = source.map(([name, head, tail]) => ({
+      id: name,
+      name,
+      headPosition: head.map((v, i) => v + offset[i]) as [number, number, number],
+      tailPosition: tail.map((v, i) => v + offset[i]) as [number, number, number],
+    })) as any;
+
+    const mesh = new BodyGeometryGenerator().generateMesh(params, 'preview', bones);
+    expect(mesh.boundingCenter[0]).toBeCloseTo(offset[0], 1);
+    expect(mesh.boundingCenter[1]).toBeCloseTo(offset[1], 1);
+    expect(mesh.boundingCenter[2]).toBeCloseTo(offset[2], 1);
+  });
+
 });

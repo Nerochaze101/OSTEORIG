@@ -7,10 +7,12 @@ on:
       - main
     paths:
       - "osteorig-environment-engine-phase1.zip"
+      - "environment-engine/blender/build_scene.py"
       - ".github/workflows/blender-classroom-smoke-test.yml"
   pull_request:
     paths:
       - "osteorig-environment-engine-phase1.zip"
+      - "environment-engine/blender/build_scene.py"
       - ".github/workflows/blender-classroom-smoke-test.yml"
 
 permissions:
@@ -59,6 +61,14 @@ jobs:
           echo "engine_root=$ENGINE_ROOT" >> "$GITHUB_OUTPUT"
           find "$ENGINE_ROOT" -maxdepth 3 -type f -print | sort
 
+      - name: Apply source-controlled classroom visual upgrade
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp environment-engine/blender/build_scene.py \
+            "$RUNNER_TEMP/osteorig-environment/environment-engine/blender/build_scene.py"
+          python -m py_compile environment-engine/blender/build_scene.py
+
       - name: Prepare low-cost CPU smoke-test scene
         shell: bash
         run: |
@@ -69,9 +79,9 @@ jobs:
           with open(source, encoding="utf-8") as f:
               scene = json.load(f)
           scene["render"]["engine"] = "CYCLES"
-          scene["render"]["resolution_x"] = 960
-          scene["render"]["resolution_y"] = 540
-          scene["render"]["samples"] = 8
+          scene["render"]["resolution_x"] = 1280
+          scene["render"]["resolution_y"] = 720
+          scene["render"]["samples"] = 24
           with open(target, "w", encoding="utf-8") as f:
               json.dump(scene, f, indent=2)
           print(json.dumps(scene["render"], indent=2))
@@ -103,8 +113,7 @@ jobs:
               if not os.path.isfile(path) or os.path.getsize(path) == 0:
                   raise SystemExit(f"Missing or empty output: {path}")
           with open(glb, "rb") as f:
-              header = f.read(12)
-              magic, version, length = struct.unpack("<4sII", header)
+              magic, version, length = struct.unpack("<4sII", f.read(12))
               if magic != b"glTF" or version != 2:
                   raise SystemExit("Invalid GLB header")
               chunk_length, chunk_type = struct.unpack("<II", f.read(8))

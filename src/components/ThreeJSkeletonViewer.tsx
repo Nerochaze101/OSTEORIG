@@ -552,7 +552,7 @@ export const ThreeJSkeletonViewer = forwardRef<
     if (!generatedBody || bodyViewMode !== 'mesh') {\n      ctx.skeletonGroup.add(new THREE.LineSegments(lineGeo, lineMat));\n    }
 
     // Render Joints + optional Joint Local Axes
-    for (const j of joints) {
+    for (const j of (generatedBody && bodyViewMode === 'mesh' ? [] : joints)) {
       const isSelected = j.id === selectedJointId;
       const radius = activeLayer === 'anatomical' ? 0.0085 : isSelected ? 0.022 : 0.015;
       const color = isSelected

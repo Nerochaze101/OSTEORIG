@@ -549,7 +549,9 @@ export const ThreeJSkeletonViewer = forwardRef<
     });
     ctx.disposeGeometries.push(lineGeo);
     ctx.disposeMaterials.push(lineMat);
-    if (!generatedBody || bodyViewMode !== 'mesh') {\n      ctx.skeletonGroup.add(new THREE.LineSegments(lineGeo, lineMat));\n    }
+    if (!generatedBody || bodyViewMode !== 'mesh') {
+      ctx.skeletonGroup.add(new THREE.LineSegments(lineGeo, lineMat));
+    }
 
     // Render Joints + optional Joint Local Axes
     for (const j of (generatedBody && bodyViewMode === 'mesh' ? [] : joints)) {
@@ -596,7 +598,7 @@ export const ThreeJSkeletonViewer = forwardRef<
       }
     }
 
-    }\n\n    // Build the body as a real THREE.SkinnedMesh, using the exact glTF joint table.
+    // Build the body as a real THREE.SkinnedMesh, using the exact glTF joint table.
     if (generatedBody && bodyViewMode !== 'skeleton') {
       const isTransparent = bodyViewMode === 'transparent';
       const positions: number[] = [];

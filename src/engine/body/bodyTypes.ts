@@ -101,6 +101,24 @@ export interface GeneratedBodyMesh {
   boundingSize: Vec3;
 }
 
+export interface SkinningDiagnostics {
+  jointCount: number;
+  vertexCount: number;
+  zeroLengthBones: string[];
+  maxWeightSumError: number;
+  unweightedVertexCount: number;
+}
+
+export interface SkinnedBodyMesh extends GeneratedBodyMesh {
+  /** Four joint indices per vertex, flattened in vertex order. */
+  joints0: number[];
+  /** Four normalized weights per vertex, flattened in vertex order. */
+  weights0: number[];
+  /** Joint table; indices refer to this stable ordered name list. */
+  jointNames: string[];
+  skinningDiagnostics: SkinningDiagnostics;
+}
+
 export interface BodyValidationReport {
   status: 'passed' | 'passed_with_warnings' | 'failed';
   totalChecks: number;
@@ -115,6 +133,26 @@ export interface SkeletonFitValidation {
   jointCoverageScore: number;
   heightAgreementPercent: number;
   warnings: string[];
+}
+
+export interface SkinRigNode {
+  name: string;
+  /** Parent index in the complete animation-bone node array; null denotes a scene root. */
+  parentIndex: number | null;
+  translation: Vec3;
+  rotation: Quat;
+  scale: Vec3;
+}
+
+export interface BodySkinRig {
+  /** Complete animation-bone hierarchy in the same order as the skeleton package. */
+  nodes: SkinRigNode[];
+  /** Node indices for skin joints, in exactly the same order as meshData.jointNames. */
+  jointNodeIndices: number[];
+  /** Column-major inverse bind matrices, one MAT4 per skin joint. */
+  inverseBindMatrices: number[][];
+  /** Root node index for the skin, or null when the rig has multiple roots. */
+  skeletonRootNodeIndex: number | null;
 }
 
 export interface GeneratedBodyPackage {
@@ -139,5 +177,5 @@ export interface GeneratedBodyPackage {
   topologyValidation: BodyValidationReport;
   skeletonFitValidation: SkeletonFitValidation;
   generationStatus: 'completed' | 'failed' | 'fitting_warning';
-  meshData: GeneratedBodyMesh;
+  meshData: SkinnedBodyMesh;\n  skinRig: BodySkinRig;
 }

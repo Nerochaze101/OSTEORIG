@@ -10,6 +10,7 @@ function bone(id: string, parentId: string | null, head: [number, number, number
     parentId,
     headPosition: head,
     tailPosition: tail,
+    length: Math.hypot(tail[0] - head[0], tail[1] - head[1], tail[2] - head[2]),
     isDeforming: id !== 'root',
   } as BoneRecord;
 }
@@ -50,10 +51,8 @@ describe('BodySkinRigBuilder', () => {
       const jointWorld = objects[nodeIndex].matrixWorld;
       const inverseBind = new THREE.Matrix4().fromArray(rig.inverseBindMatrices[index]);
       const bindIdentity = jointWorld.clone().multiply(inverseBind);
-      expect(bindIdentity.elements.every(Number.isFinite)).toBe(true);
-      expect(bindIdentity.elements).toEqual(expect.arrayContaining([
-        expect.closeTo(1, 5), expect.closeTo(0, 5), expect.closeTo(0, 5), expect.closeTo(0, 5),
-      ]));
+      const identity = new THREE.Matrix4();
+      bindIdentity.elements.forEach((value, element) => expect(value).toBeCloseTo(identity.elements[element], 5));
       const head = new THREE.Vector3(...sourceBone.headPosition).applyMatrix4(inverseBind);
       expect(head.length()).toBeLessThan(1e-5);
       const tail = new THREE.Vector3(...sourceBone.tailPosition).applyMatrix4(inverseBind);

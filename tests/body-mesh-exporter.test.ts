@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BodyMeshExporter } from '../src/engine/body/BodyMeshExporter';
 import type { GeneratedBodyPackage } from '../src/engine/body/bodyTypes';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 const identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 
@@ -80,6 +81,21 @@ describe('BodyMeshExporter skinned GLB', () => {
     expect(gltf.nodes[2].children).toBeUndefined();
     expect(gltf.nodes[2].translation).toEqual([0.2, 0.5, 0]);
     expect(gltf.scenes[0].nodes).toEqual([0, 1]);
+  });
+
+  it('round-trips the exported GLB through Three.js GLTFLoader as a SkinnedMesh', async () => {
+    const buffer = new BodyMeshExporter().buildBodyGlbBuffer(packageFixture());
+    const gltf = await new Promise<any>((resolve, reject) => {
+      new GLTFLoader().parse(buffer, '', resolve, reject);
+    });
+    let loadedMesh: any = null;
+    gltf.scene.traverse((object: any) => {
+      if (object.isSkinnedMesh) loadedMesh = object;
+    });
+    expect(loadedMesh).not.toBeNull();
+    expect(loadedMesh.skeleton.bones).toHaveLength(2);
+    expect(loadedMesh.geometry.getAttribute('skinIndex').count).toBe(3);
+    expect(loadedMesh.geometry.getAttribute('skinWeight').count).toBe(3);
   });
 
   it('rejects mismatched vertex skin attributes rather than emitting a corrupt GLB', () => {

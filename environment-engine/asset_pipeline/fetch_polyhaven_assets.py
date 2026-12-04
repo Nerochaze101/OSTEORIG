@@ -95,10 +95,19 @@ def main():
                     if not relative.parts: continue
                     # The Poly Haven tree can include URL-bearing directory records.
                     # Only download actual file records with a recognised file extension.
-                    ext_check=os.path.splitext(subinfo["url"].split("?")[0])[1].lower()
+                    # Validate the path's filename, not just the URL: Poly Haven's
+                    # tree can expose URL-bearing directory nodes (for example
+                    # "include") whose URL happens to end in a file-like suffix.
+                    ext_check=relative.suffix.lower()
                     if ext_check not in (".gltf",".bin",".png",".jpg",".jpeg",".webp",".tga",".exr",".hdr",".ktx2"):
                         continue
                     dest=model_root/relative
+                    # A prior malformed record must never turn a required folder
+                    # into a file. Skip the conflicting record and preserve the
+                    # rest of the model; the manifest makes missing dependencies visible.
+                    if any(parent.exists() and not parent.is_dir() for parent in dest.parents):
+                        print("SKIP_PATH_CONFLICT", dest.as_posix())
+                        continue
                     if dest.exists() and dest.is_dir(): continue
                     digest=download(subinfo["url"],dest)
                     downloaded.append({"path":dest.as_posix(),"url":subinfo["url"],

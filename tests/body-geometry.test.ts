@@ -62,17 +62,22 @@ describe('BodyGeometryGenerator continuous surface', () => {
       ['shin_r', [-0.11, 0.49, 0], [-0.11, 0.08, 0]],
       ['foot_r', [-0.11, 0.08, 0], [-0.11, 0.04, 0.18]],
     ];
-    const bones = source.map(([name, head, tail]) => ({
+    const baseBones = source.map(([name, head, tail]) => ({
+      id: name, name, headPosition: head, tailPosition: tail,
+    })) as any;
+    const translatedBones = source.map(([name, head, tail]) => ({
       id: name,
       name,
       headPosition: head.map((v, i) => v + offset[i]) as [number, number, number],
       tailPosition: tail.map((v, i) => v + offset[i]) as [number, number, number],
     })) as any;
 
-    const mesh = new BodyGeometryGenerator().generateMesh(params, 'preview', bones);
-    expect(mesh.boundingCenter[0]).toBeCloseTo(offset[0], 1);
-    expect(mesh.boundingCenter[1]).toBeCloseTo(offset[1], 1);
-    expect(mesh.boundingCenter[2]).toBeCloseTo(offset[2], 1);
+    const generator = new BodyGeometryGenerator();
+    const baseline = generator.generateMesh(params, 'preview', baseBones);
+    const translated = generator.generateMesh(params, 'preview', translatedBones);
+    for (let axis = 0; axis < 3; axis++) {
+      expect(translated.boundingCenter[axis] - baseline.boundingCenter[axis]).toBeCloseTo(offset[axis], 1);
+    }
   });
 
 });

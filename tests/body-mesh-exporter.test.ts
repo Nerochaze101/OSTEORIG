@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { BodyMeshExporter } from '../src/engine/body/BodyMeshExporter';
 import type { GeneratedBodyPackage } from '../src/engine/body/bodyTypes';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import * as THREE from 'three';
 
 const identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 
@@ -50,7 +51,7 @@ function packageFixture(): GeneratedBodyPackage {
         { name: 'arm', parentIndex: 0, translation: [0.2, 0.5, 0], rotation: [0, 0, 0, 1], scale: [1, 1, 1] },
       ],
       jointNodeIndices: [0, 1],
-      inverseBindMatrices: [identity, identity],
+      inverseBindMatrices: [identity, [...identity.slice(0, 12), -0.2, -0.5, 0, 1]],
       skeletonRootNodeIndex: 0,
     },
   } as GeneratedBodyPackage;
@@ -96,6 +97,16 @@ describe('BodyMeshExporter skinned GLB', () => {
     expect(loadedMesh.skeleton.bones).toHaveLength(2);
     expect(loadedMesh.geometry.getAttribute('skinIndex').count).toBe(3);
     expect(loadedMesh.geometry.getAttribute('skinWeight').count).toBe(3);
+
+    // Vertex 1 is fully weighted to the child joint. It must follow that joint's rotation.
+    gltf.scene.updateMatrixWorld(true);
+    const bindPoseVertex = loadedMesh.applyBoneTransform(1, new THREE.Vector3(1, 0, 0).clone());
+    expect(bindPoseVertex.distanceTo(new THREE.Vector3(1, 0, 0))).toBeLessThan(1e-5);
+    loadedMesh.skeleton.bones[1].rotation.z = Math.PI / 2;
+    gltf.scene.updateMatrixWorld(true);
+    loadedMesh.skeleton.update();
+    const deformedVertex = loadedMesh.applyBoneTransform(1, new THREE.Vector3(1, 0, 0).clone());
+    expect(deformedVertex.distanceTo(new THREE.Vector3(0.7, 1.3, 0))).toBeLessThan(1e-4);
   });
 
   it('rejects mismatched vertex skin attributes rather than emitting a corrupt GLB', () => {

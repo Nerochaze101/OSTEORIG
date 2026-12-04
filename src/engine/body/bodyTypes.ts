@@ -101,6 +101,24 @@ export interface GeneratedBodyMesh {
   boundingSize: Vec3;
 }
 
+export interface SkinningDiagnostics {
+  jointCount: number;
+  vertexCount: number;
+  zeroLengthBones: string[];
+  maxWeightSumError: number;
+  unweightedVertexCount: number;
+}
+
+export interface SkinnedBodyMesh extends GeneratedBodyMesh {
+  /** Four joint indices per vertex, flattened in vertex order. */
+  joints0: number[];
+  /** Four normalized weights per vertex, flattened in vertex order. */
+  weights0: number[];
+  /** Joint table; indices refer to this stable ordered name list. */
+  jointNames: string[];
+  skinningDiagnostics: SkinningDiagnostics;
+}
+
 export interface BodyValidationReport {
   status: 'passed' | 'passed_with_warnings' | 'failed';
   totalChecks: number;
@@ -139,5 +157,5 @@ export interface GeneratedBodyPackage {
   topologyValidation: BodyValidationReport;
   skeletonFitValidation: SkeletonFitValidation;
   generationStatus: 'completed' | 'failed' | 'fitting_warning';
-  meshData: GeneratedBodyMesh;
+  meshData: SkinnedBodyMesh;
 }

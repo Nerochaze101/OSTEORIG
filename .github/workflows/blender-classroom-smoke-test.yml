@@ -8,11 +8,13 @@ on:
     paths:
       - "osteorig-environment-engine-phase1.zip"
       - "environment-engine/blender/build_scene.py"
+      - "environment-engine/asset_pipeline/**"
       - ".github/workflows/blender-classroom-smoke-test.yml"
   pull_request:
     paths:
       - "osteorig-environment-engine-phase1.zip"
       - "environment-engine/blender/build_scene.py"
+      - "environment-engine/asset_pipeline/**"
       - ".github/workflows/blender-classroom-smoke-test.yml"
 
 permissions:
@@ -69,6 +71,14 @@ jobs:
             "$RUNNER_TEMP/osteorig-environment/environment-engine/blender/build_scene.py"
           python -m py_compile environment-engine/blender/build_scene.py
 
+      - name: Acquire licensed PBR textures, HDRI and model candidates
+        shell: bash
+        run: |
+          set -euo pipefail
+          python environment-engine/asset_pipeline/fetch_polyhaven_assets.py asset-pack
+          cp asset-pack/manifest.json output-asset-manifest.json
+          python -m py_compile environment-engine/asset_pipeline/fetch_polyhaven_assets.py
+
       - name: Prepare low-cost CPU smoke-test scene
         shell: bash
         run: |
@@ -98,6 +108,17 @@ jobs:
             --input "$RUNNER_TEMP/classroom-smoke.json" \
             --output-dir "$GITHUB_WORKSPACE/output" \
             2>&1 | tee "$GITHUB_WORKSPACE/output/blender-build.log"
+
+      - name: Apply PBR maps and HDR environment, then regenerate exports
+        shell: bash
+        run: |
+          set -euo pipefail
+          blender --background --threads 2 \
+            --python environment-engine/asset_pipeline/apply_asset_pack.py -- \
+            "$GITHUB_WORKSPACE/output/environment.blend" \
+            "$GITHUB_WORKSPACE/asset-pack" \
+            2>&1 | tee -a "$GITHUB_WORKSPACE/output/blender-build.log"
+          cp asset-pack/manifest.json output/asset-manifest.json
 
       - name: Verify GLB, PNG, and Blender project
         shell: bash

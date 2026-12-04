@@ -93,7 +93,14 @@ def main():
                 if subtrail and subtrail[0]==root:
                     relative=Path(*subtrail[1:])
                     if not relative.parts: continue
-                    dest=model_root/relative; digest=download(subinfo["url"],dest)
+                    # The Poly Haven tree can include URL-bearing directory records.
+                    # Only download actual file records with a recognised file extension.
+                    ext_check=os.path.splitext(subinfo["url"].split("?")[0])[1].lower()
+                    if ext_check not in (".gltf",".bin",".png",".jpg",".jpeg",".webp",".tga",".exr",".hdr",".ktx2"):
+                        continue
+                    dest=model_root/relative
+                    if dest.exists() and dest.is_dir(): continue
+                    digest=download(subinfo["url"],dest)
                     downloaded.append({"path":dest.as_posix(),"url":subinfo["url"],
                         "sha256":digest,"size":dest.stat().st_size})
             gltf_path=model_root/Path(*trail[1:])

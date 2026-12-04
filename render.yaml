@@ -3,6 +3,7 @@ services:
     name: osteorig-character-preview
     runtime: node
     plan: free
+    region: singapore
     branch: feature/character-skinning-foundation
     buildCommand: npm install --legacy-peer-deps --no-audit --no-fund && npm run build
     startCommand: npx tsx server.ts

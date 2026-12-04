@@ -127,31 +127,45 @@ def build(s,out):
         f=bpy.data.curves.new("Chalk lettering","FONT"); f.body=txt; f.size=size; f.extrude=.0008
         o=bpy.data.objects.new("Chalk lettering",f); bpy.context.collection.objects.link(o)
         o.location=(-bw*.36,hd-.205,z); o.rotation_euler=(math.radians(90),0,0); f.materials.append(white)
-    # Real exterior scene beyond the windows: layered terrain, trees and distant buildings.
+    # Exterior panorama: continuous bright sky, layered green landscape and distant campus buildings.
     sky=mat("Exterior sky","#9FC7D8",.96)
     sky_bs=sky.node_tree.nodes.get("Principled BSDF")
-    sky_bs.inputs["Emission Color"].default_value=(.24,.48,.66,1)
-    sky_bs.inputs["Emission Strength"].default_value=.85
-    grass=mat("Distant green hills","#66845C",.98,texture=12)
-    foliage=mat("Tree leaves","#496E43",.94,texture=18)
-    trunk=mat("Tree bark","#65452F",.9,texture=22)
-    building=mat("Distant warm buildings","#C7B79A",.92,texture=25)
+    sky_bs.inputs["Emission Color"].default_value=(.34,.62,.82,1)
+    sky_bs.inputs["Emission Strength"].default_value=1.15
+    grass=mat("Exterior lawn","#668B50",.98,texture=8,bump=.08)
+    foliage=mat("Tree leaves","#477B3E",.94,texture=12,bump=.06)
+    trunk=mat("Tree bark","#65452F",.9,texture=18)
+    building=mat("Distant warm campus buildings","#C7B79A",.92,texture=18,bump=.04)
+    distant=mat("Distant blue-green landscape","#789A8A",.98,texture=6,bump=.03)
+    outside_x=-hw-3.8
+    # A single continuous luminous backdrop prevents dark gaps between window views.
+    box("Continuous outdoor sky panorama",(outside_x,0,h*.72),(.06,dep+18,h+8),sky)
+    # Horizon layers sit between the glazing and backdrop, with visible depth separation.
+    box("Far landscape ridge",(-hw-3.05,0,.48),(.12,dep+14,.95),distant,.08)
+    box("Exterior lawn foreground",(-hw-2.55,0,.06),(.12,dep+14,.12),grass,.025)
+    # Low campus buildings across the full window span.
+    for yy,wwidth,bheight in [(-5.0,2.5,1.8),(-1.7,2.0,1.35),(2.2,2.8,1.65),(5.0,2.0,1.25)]:
+        box("Campus building exterior",(-hw-3.15,yy,bheight/2),(0.22,wwidth,bheight),building,.035)
+        for wy in (-.55,-.15,.25,.55):
+            if abs(wy)<wwidth/2-.12:
+                for wz2 in (.55,1.0,1.4):
+                    if wz2 < bheight-.15:
+                        win=mat("Exterior building window glass","#9FC6D5",.28)
+                        box("Campus building window",(-hw-3.025,yy+wy,wz2),(.012,.12,.16),win,.004)
+    # Tree canopies are staggered across the vista so each opening reveals foliage and sky.
+    for yy,scale in [(-5.6,.85),(-4.2,1.05),(-2.8,.72),(-.8,.9),(1.0,1.08),(2.9,.82),(4.5,1.0),(5.8,.76)]:
+        tree("Exterior landscape tree",-hw-2.45,yy,scale,trunk,foliage)
+    # Remove glazing geometry: clear architectural openings give the camera an unobstructed vista.
     for i,c in enumerate(centers):
-        # Glass and frame are slightly offset toward the room; the exterior remains visible behind.
-        box("Window glazing",(-hw+.12,c,wz),(.018,ww,wh),glass,.004)
         for yy in (c-.73,c+.73):
-            box("Window jamb",(-hw+.055,yy,wz),(.11,.075,1.55),ivory,.012)
+            box("Window jamb",(-hw+.055,yy,wz),(.11,.075,1.55),ivory,.018)
         for zz in (wz-.73,wz+.73):
-            box("Window rail",(-hw+.055,c,zz),(.11,1.55,.075),ivory,.012)
-        box("Window vertical mullion",(-hw+.04,c,wz),(.12,.045,1.38),ivory,.008)
-        box("Window sill",(-hw+.015,c,wz-wh/2-.035),(.28,1.58,.09),ivory,.015)
-        # Exterior objects are positioned well beyond the glazing so they read as a real view.
-        ex=-hw-2.2
-        box("Distant sky backdrop",(ex-1.2,c,wz),(.04,5.5,4.8),sky)
-        box("Distant low-rise building",(ex-.08,c+.45,.95),(.08,1.0,1.1),building,.02)
-        for yy in (c-.45,c+.15,c+.85):
-            tree("Exterior tree",ex+.25,yy,.72 if yy<c else .9,trunk,foliage)
-        box("Exterior lawn",(ex+.15,c,.03),(.08,5.5,.08),grass)
+            box("Window rail",(-hw+.055,c,zz),(.11,1.55,.075),ivory,.018)
+        box("Window vertical mullion",(-hw+.04,c,wz),(.12,.045,1.38),ivory,.012)
+        box("Window sill",(-hw+.015,c,wz-wh/2-.035),(.28,1.58,.09),ivory,.018)
+        # Inner timber reveal adds wall thickness and a finished architectural edge.
+        for yy in (c-.68,c+.68):
+            box("Inner timber window reveal",(-hw+.115,yy,wz),(.045,.045,1.40),walnut,.01)
     # Student desks: rounded timber tops, apron rails, metal legs and realistic chair structure.
     rows,cols=lay["rows"],lay["columns"]; count=lay.get("desk_count") or rows*cols
     sx,sy=lay["desk_spacing_x_m"],lay["desk_spacing_y_m"]; start=-((cols-1)*sx)/2
@@ -161,7 +175,8 @@ def build(s,out):
             k=r*cols+c
             if k>=count: break
             x,y=start+c*sx,-.3+r*sy
-            box(f"Desk {k+1} top",(x,y,.78),(1.18,.68,.085),walnut,.045)
+            box(f"Desk {k+1} top",(x,y,.78),(1.18,.68,.085),walnut,.065)
+            box("Desk top inset panel",(x,y,.826),(1.02,.52,.008),oak,.018)
             # Slim edge band and four powder-coated legs.
             box("Desk front edge band",(x,y-.333,.775),(1.12,.018,.035),dark,.008)
             for dx in (-.49,.49):
@@ -169,14 +184,16 @@ def build(s,out):
                     box(f"Desk {k+1} leg",(x+dx,y+dy,.39),(.052,.052,.74),steel,.018)
             for z in (.34,.64):
                 box("Desk side stretcher",(x,y,z),(.96,.035,.035),steel,.01)
-            box("Desk front apron",(x,y-.29,.68),(.96,.045,.15),dark,.012)
+            box("Desk front apron",(x,y-.29,.68),(.96,.045,.15),dark,.018)
+            box("Under-desk book shelf",(x,y+.08,.57),(.82,.38,.035),walnut,.018)
             cy=y+.57
             box(f"Chair {k+1} seat",(x,cy,.47),(.49,.46,.085),dark,.035)
             # Open slatted back with rounded upper rail instead of a solid slab.
             for dx in (-.205,.205):
                 box("Chair back upright",(x+dx,cy+.20,.82),(.045,.055,.69),dark,.018)
             box("Chair lower back rail",(x,cy+.20,.63),(.45,.06,.09),dark,.018)
-            box("Chair upper back rail",(x,cy+.20,1.12),(.48,.07,.12),dark,.03)
+            box("Chair upper back rail",(x,cy+.20,1.12),(.48,.07,.12),dark,.045)
+            box("Chair lower footrest",(x,cy,.30),(.42,.035,.035),steel,.012)
             box("Chair back centre slat",(x,cy+.205,.87),(.055,.045,.36),walnut,.015)
             for dx in (-.19,.19):
                 for dy in (-.17,.17):
@@ -200,16 +217,16 @@ def build(s,out):
     for x in (-w*.25,w*.25):
         for y in (-dep*.18,dep*.28):
             box("Ceiling light diffuser",(x,y,h-.12),(1.25,.34,.07),ivory,.035)
-            ld=bpy.data.lights.new("Ceiling softbox","AREA"); ld.energy=65; ld.shape="RECTANGLE"; ld.size=1.25; ld.size_y=.38
+            ld=bpy.data.lights.new("Ceiling softbox","AREA"); ld.energy=85; ld.shape="RECTANGLE"; ld.size=1.25; ld.size_y=.38
             lo=bpy.data.objects.new("Ceiling softbox",ld); bpy.context.collection.objects.link(lo); lo.location=(x,y,h-.22)
     world=bpy.data.worlds.new("Classroom ambient") if not bpy.data.worlds else bpy.data.worlds[0]
     bpy.context.scene.world=world; world.use_nodes=True
     world.node_tree.nodes["Background"].inputs["Color"].default_value=(.30,.38,.48,1)
-    world.node_tree.nodes["Background"].inputs["Strength"].default_value=.22
-    ld=bpy.data.lights.new("Window daylight","AREA"); ld.energy=240; ld.shape="DISK"; ld.size=4
+    world.node_tree.nodes["Background"].inputs["Strength"].default_value=.32
+    ld=bpy.data.lights.new("Window daylight","AREA"); ld.energy=420; ld.shape="DISK"; ld.size=4
     lo=bpy.data.objects.new("Window daylight",ld); bpy.context.collection.objects.link(lo)
     lo.location=(-hw+1.0,-.5,h-.35); aim(lo,(0,1.2,1.2))
-    sun_data=bpy.data.lights.new("Natural daylight sun","SUN"); sun_data.energy=.65; sun_data.angle=math.radians(22)
+    sun_data=bpy.data.lights.new("Natural daylight sun","SUN"); sun_data.energy=1.0; sun_data.angle=math.radians(22)
     sun=bpy.data.objects.new("Natural daylight sun",sun_data); bpy.context.collection.objects.link(sun)
     sun.rotation_euler=(math.radians(24),math.radians(-18),math.radians(-28))
     camd=bpy.data.cameras.new("Classroom camera"); cam=bpy.data.objects.new("Classroom camera",camd)
@@ -219,7 +236,7 @@ def build(s,out):
     scene=bpy.context.scene; scene.camera=cam; scene.render.engine=rs["engine"]
     scene.render.resolution_x=rs["resolution_x"]; scene.render.resolution_y=rs["resolution_y"]; scene.render.resolution_percentage=100
     scene.render.image_settings.file_format="PNG"; scene.render.film_transparent=False
-    scene.view_settings.view_transform="AgX"; scene.view_settings.look="AgX - Medium High Contrast"; scene.view_settings.exposure=-.65
+    scene.view_settings.view_transform="AgX"; scene.view_settings.look="AgX - Medium High Contrast"; scene.view_settings.exposure=-.25
     if scene.render.engine=="CYCLES":
         scene.cycles.samples=rs["samples"]; scene.cycles.use_denoising=True
     else:

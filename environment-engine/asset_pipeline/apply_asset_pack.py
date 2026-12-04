@@ -60,11 +60,74 @@ if manifest.get("hdris"):
         nt.links.new(coord.outputs["Generated"],env.inputs["Vector"])
         nt.links.new(env.outputs["Color"],bg.inputs["Color"]); bg.inputs["Strength"].default_value=.35
         print("HDRI_APPLIED",hdr["id"])
-# Keep discovered real models in a hidden staging collection until dimensions/origins are reviewed.
-if manifest.get("models"):
+# Replace procedural student furniture with real, metre-scale Poly Haven school models.
+def import_joined_model(model):
+    path=str(Path(model["path"]).resolve()); before=set(bpy.data.objects)
+    bpy.ops.import_scene.gltf(filepath=path)
+    imported=list(set(bpy.data.objects)-before)
+    meshes=[o for o in imported if o.type=="MESH"]
+    if not meshes: raise RuntimeError("No mesh objects in "+model["id"])
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in meshes: o.select_set(True)
+    bpy.context.view_layer.objects.active=meshes[0]
+    if len(meshes)>1: bpy.ops.object.join()
+    obj=bpy.context.view_layer.objects.active
+    obj.name="Poly Haven "+model["name"]
+    bpy.context.view_layer.objects.active=obj
+    bpy.ops.object.origin_set(type="ORIGIN_GEOMETRY",center="BOUNDS")
+    obj["source"]="Poly Haven CC0"; obj["asset_id"]=model["id"]
+    return obj
+
+def linked_copy(source,collection,name,location):
+    ob=source.copy(); ob.data=source.data; collection.objects.link(ob)
+    ob.name=name; ob.location=location; ob.hide_render=False; ob.hide_viewport=False
+    ob["source"]="Poly Haven CC0"; ob["asset_id"]=source.get("asset_id","")
+    return ob
+
+model_by_id={m["id"]:m for m in manifest.get("models",[])}
+furniture_coll=bpy.data.collections.new("CLASSROOM - imported CC0 furniture")
+bpy.context.scene.collection.children.link(furniture_coll)
+desk_anchors=[]; chair_anchors=[]
+for ob in list(bpy.data.objects):
+    if ob.name.startswith("Desk ") and ob.name.endswith(" top"):
+        desk_anchors.append((ob.location.x,ob.location.y))
+    if ob.name.startswith("Chair ") and ob.name.endswith(" seat"):
+        chair_anchors.append((ob.location.x,ob.location.y))
+desk_model=None; chair_model=None
+for asset_id in ("SchoolDesk_01","SchoolChair_01"):
+    model=model_by_id.get(asset_id)
+    if not model: continue
+    try:
+        source=import_joined_model(model)
+        # The downloaded Poly Haven models are authored at real-world scale.
+        # Keep their source dimensions; place their bounds centre at the desk/chair centre.
+        if asset_id=="SchoolDesk_01":
+            desk_model=source
+            for i,(x,y) in enumerate(desk_anchors):
+                linked_copy(source,furniture_coll,f"Student desk asset {i+1}",(x,y,.45))
+        elif asset_id=="SchoolChair_01":
+            chair_model=source
+            for i,(x,y) in enumerate(chair_anchors):
+                linked_copy(source,furniture_coll,f"Student chair asset {i+1}",(x,y,.50))
+        source.hide_render=True; source.hide_viewport=True
+        print("REAL_FURNITURE_PLACED",asset_id)
+    except Exception as exc:
+        print("MODEL_PLACEMENT_WARNING",asset_id,str(exc))
+# Only hide procedural furniture after the corresponding scanned model was successfully placed.
+if desk_model:
+    for ob in bpy.data.objects:
+        if ob.name.startswith("Desk ") and not ob.name.startswith("Desk asset"):
+            ob.hide_render=True; ob.hide_viewport=True
+if chair_model:
+    for ob in bpy.data.objects:
+        if ob.name.startswith("Chair "):
+            ob.hide_render=True; ob.hide_viewport=True
+# Other discovered assets remain inspectable in a hidden staging collection.
+other=[m for m in manifest.get("models",[]) if m["id"] not in ("SchoolDesk_01","SchoolChair_01")]
+if other:
     coll=bpy.data.collections.new("POLY HAVEN CC0 ASSET LIBRARY - staging")
     bpy.context.scene.collection.children.link(coll)
-    for model in manifest["models"]:
+    for model in other:
         path=str(Path(model["path"]).resolve()); before=set(bpy.data.objects)
         try:
             bpy.ops.import_scene.gltf(filepath=path)
@@ -72,7 +135,6 @@ if manifest.get("models"):
                 for c in list(ob.users_collection): c.objects.unlink(ob)
                 coll.objects.link(ob); ob.hide_render=True; ob.hide_viewport=True
                 ob["source"]="Poly Haven CC0"; ob["asset_id"]=model["id"]
-            print("MODEL_STAGED",model["id"])
         except Exception as exc: print("MODEL_IMPORT_WARNING",model["id"],str(exc))
 scene=bpy.context.scene
 scene["asset_provider"]="Poly Haven"; scene["asset_license"]="CC0 1.0"

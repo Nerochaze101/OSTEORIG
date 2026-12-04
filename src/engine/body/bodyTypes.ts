@@ -135,6 +135,26 @@ export interface SkeletonFitValidation {
   warnings: string[];
 }
 
+export interface SkinRigNode {
+  name: string;
+  /** Parent index in the complete animation-bone node array; null denotes a scene root. */
+  parentIndex: number | null;
+  translation: Vec3;
+  rotation: Quat;
+  scale: Vec3;
+}
+
+export interface BodySkinRig {
+  /** Complete animation-bone hierarchy in the same order as the skeleton package. */
+  nodes: SkinRigNode[];
+  /** Node indices for skin joints, in exactly the same order as meshData.jointNames. */
+  jointNodeIndices: number[];
+  /** Column-major inverse bind matrices, one MAT4 per skin joint. */
+  inverseBindMatrices: number[][];
+  /** Root node index for the skin, or null when the rig has multiple roots. */
+  skeletonRootNodeIndex: number | null;
+}
+
 export interface GeneratedBodyPackage {
   bodyId: string;
   skeletonId: string;
@@ -157,5 +177,5 @@ export interface GeneratedBodyPackage {
   topologyValidation: BodyValidationReport;
   skeletonFitValidation: SkeletonFitValidation;
   generationStatus: 'completed' | 'failed' | 'fitting_warning';
-  meshData: SkinnedBodyMesh;
+  meshData: SkinnedBodyMesh;\n  skinRig: BodySkinRig;
 }

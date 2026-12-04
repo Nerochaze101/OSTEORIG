@@ -173,11 +173,23 @@ export class BodyGeometryGenerator {
     const nx = quality === 'high' ? 56 : quality === 'standard' ? 44 : 32;
     const ny = quality === 'high' ? 112 : quality === 'standard' ? 88 : 64;
     const nz = quality === 'high' ? 48 : quality === 'standard' ? 40 : 32;
-    const bounds = {
-      minX: -0.92, maxX: 0.92,
-      minY: -0.035, maxY: height + 0.035,
-      minZ: -0.34, maxZ: 0.42,
-    };
+    const bounds = (() => {
+      if (animationBones.length === 0) {
+        return {
+          minX: -0.92, maxX: 0.92,
+          minY: -0.035, maxY: height + 0.035,
+          minZ: -0.34, maxZ: 0.42,
+        };
+      }
+      const points = animationBones.flatMap((bone) => [bone.headPosition, bone.tailPosition]);
+      const min = [0, 1, 2].map((axis) => Math.min(...points.map((point) => point[axis])));
+      const max = [0, 1, 2].map((axis) => Math.max(...points.map((point) => point[axis])));
+      return {
+        minX: min[0] - 0.22, maxX: max[0] + 0.22,
+        minY: min[1] - 0.055, maxY: max[1] + 0.055,
+        minZ: min[2] - 0.22, maxZ: max[2] + 0.22,
+      };
+    })();
     const dx = (bounds.maxX - bounds.minX) / nx;
     const dy = (bounds.maxY - bounds.minY) / ny;
     const dz = (bounds.maxZ - bounds.minZ) / nz;

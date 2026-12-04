@@ -75,8 +75,8 @@ function buildAnatomicalField(params: BodyParameters, height: number, animationB
   const torsoCenter = midpoint(pelvisTail, chestHead);
   const chestCenter = midpoint(chestHead, chestTail);
   const shoulderCenter = midpoint(
-    bonePoint('upper_arm_l', 'head', [shoulderX, shoulderY, 0]),
-    bonePoint('upper_arm_r', 'head', [-shoulderX, shoulderY, 0]),
+    bonePoint('upper_arm_l', 'head', [r.shoulderWidth * 0.48, shoulderY, 0]),
+    bonePoint('upper_arm_r', 'head', [-r.shoulderWidth * 0.48, shoulderY, 0]),
   );
   const neckStart = bonePoint('neck_01', 'head', [0, shoulderY, 0]);
   const neckEnd = bonePoint('neck_02', 'tail', [0, neckTopY, headForward * 0.55]);

@@ -1,4 +1,4 @@
-"""OsteoRig classroom visual-quality builder (Blender 4.2+)."""
+"""OsteoRig classroom prototype builder (Blender 4.2+); PBR rebuild runs in asset_pipeline."""
 import argparse, json, math, os, sys
 import bpy
 from mathutils import Vector

@@ -21,7 +21,7 @@ export class BodyGenerationService {
     const { template, params } = bodyParameterEngine.buildParameters(req);
     bodyProportionEngine.calculateProportions(params);
 
-    const surfaceMesh = bodyGeometryGenerator.generateMesh(params, 'standard');
+    const surfaceMesh = bodyGeometryGenerator.generateMesh(params, 'standard', skeleton.animationBones);
     const mesh = bodySkinningEngine.bind(surfaceMesh, skeleton.animationBones);
     const { landmarkPositions, fitValidation } = bodySkeletonFittingEngine.fitBodyToSkeleton(skeleton, mesh);
     const skinRig = bodySkinRigBuilder.build(skeleton.animationBones, mesh.jointNames);

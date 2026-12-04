@@ -1,29 +1,43 @@
-# Character Skinning Foundation
+# Character Skinning and Continuous Surface
 
-## Scope
-This stage establishes deterministic vertex-to-deform-bone skin weights for the generated body surface. It does not claim a production-quality anatomical surface, facial detail, clothing, muscle simulation, or a validated animated GLB until those are implemented and tested.
+## Implemented in this branch
 
-## Current baseline defects
-- The current body generator emits six separate loft primitives (head/neck, torso, two arms, two legs), rather than one watertight continuous surface.
-- The body fit routine currently copies bone head positions as landmarks and reports a hard-coded 0.98 joint coverage score; it does not geometrically fit the mesh to the skeleton.
-- The current body GLB exporter writes a static mesh and a skin-colored material, but no glTF skin, joint nodes, inverse bind matrices, JOINTS_0, or WEIGHTS_0.
-- The viewer draws the body as independent static meshes. It is not deformed by the skeleton.
+- Replaced six disconnected loft primitives with a single implicit anatomical surface built from smooth unions of ellipsoids and capsules.
+- Polygonizes the implicit field with marching tetrahedra and caches shared grid-edge intersections. The geometry test verifies that every undirected mesh edge is used by exactly two triangles.
+- Produces one continuous body primitive with finite positions/normals and bounds derived from the generated vertices.
+- Computes four deterministic influences per vertex from the closest points on deforming animation-bone segments. Weights are finite, non-negative, and normalized.
+- Stores the complete animation-bone hierarchy, ordered skin-joint node indices, and inverse bind matrices in the generated body package.
+- Exports glTF 2.0 binary with `JOINTS_0`, `WEIGHTS_0`, a `skins` entry, joint nodes, and `inverseBindMatrices`.
+- Builds a Three.js `SkinnedMesh` in the viewport and provides a mesh-only view mode.
+
+## Coordinate and geometry conventions
+
+All positions use the engine's right-handed, +Y-up, +Z-forward, meter coordinate system. The body field is currently parameter-driven and uses anatomical ellipsoids/capsules for pelvis, gluteal mass, abdomen, rib cage, shoulders, neck, cranium, arms, hands, thighs, knees, calves, ankles, and feet. The implicit surface is smoothed with a fixed blend radius and sampled at quality-dependent grid resolutions.
+
+The current field is a coherent baseline body volume, not a final photorealistic anatomical model. It does not yet use every skeleton landmark to position its surface, and its hands, feet, face, and soft-tissue contours still need higher anatomical fidelity.
 
 ## Skinning data contract
-For every body vertex, calculate four influences from the closest points on deforming animation-bone line segments. Use squared-distance falloff, stable tie-breaking by bone index, and normalize weights to sum to one. Store a stable ordered joint-name table and flat JOINTS_0 / WEIGHTS_0 arrays with four entries per vertex. Vertices with no usable deforming bones are a hard error; zero-length bones are ignored and reported.
 
-## Weighting algorithm
-1. Read positions in the shared right-handed, +Y-up, meter coordinate system.
-2. Build segments from each deforming animation bone's head and tail.
-3. For each vertex, project onto every segment and clamp the segment parameter to [0, 1].
-4. Rank by squared distance, then stable joint index.
-5. Convert the nearest four distances into normalized inverse-square weights with a small meter-space epsilon.
-6. Assert finite, non-negative weights and a per-vertex sum within 1e-5 of 1.
-7. Preserve joint index ordering as the exact animation-bone order used by the skin node hierarchy.
+For every body vertex, calculate four influences from the closest points on deforming animation-bone line segments. Use squared-distance falloff, stable tie-breaking by bone index, and normalize weights to sum to one. Store a stable ordered joint-name table and flat `JOINTS_0` / `WEIGHTS_0` arrays with four entries per vertex. Vertices with no usable deforming bones are a hard error; zero-length bones are ignored and reported.
 
-## Next required stages
-- Replace disconnected lofts with a continuous, watertight surface that is generated around the actual skeleton landmarks and joint positions.
-- Add glTF skin nodes, inverse bind matrices, JOINTS_0 and WEIGHTS_0 accessors, and verify the GLB round-trip in Three.js.
-- Render the skinned mesh in the viewer and confirm the bind pose aligns with the skeleton.
-- Add deformation tests at shoulder, elbow, wrist, hip, knee, and ankle poses; measure volume loss, seam gaps, and joint collapse.
-- Only after those tests should the body be called a rigged/skinned character.
+The generated package stores the complete animation-bone hierarchy separately from the skin joint table. The joint table maps each vertex's joint indices to glTF node indices; inverse bind matrices are kept in exactly that same joint order.
+
+## glTF export
+
+The exporter merges primitive vertex streams in the same order used by skin-weight generation, validates index and weight ranges, and writes aligned GLB buffer views for positions, normals, UVs, joints, weights, triangle indices, and inverse bind matrices. Joint attributes use unsigned-short `VEC4`; weights and inverse bind matrices use float accessors. The mesh node references a glTF skin, and all rig nodes are included in the scene hierarchy.
+
+## Validation completed
+
+- Body skinning tests: four influences per vertex, normalized weights, stable joint indexing, missing deform-bone rejection, and non-finite vertex rejection.
+- GLB structure tests: verifies the skin, joint hierarchy, `JOINTS_0`, `WEIGHTS_0`, and inverse-bind accessor; rejects mismatched skin attribute counts.
+- Continuous-surface test: verifies a single finite body primitive and checks that every undirected mesh edge is shared by exactly two triangles.
+- GitHub Actions on the current branch: TypeScript tests and production build passed.
+
+## Remaining work before production-quality character approval
+
+1. Fit the implicit body field to actual skeleton landmarks and joint positions instead of relying only on template-derived placement.
+2. Replace the current body-fit report's copied landmarks / hard-coded coverage score with measured geometric fit metrics.
+3. Verify the exported GLB with Three.js `GLTFLoader` and compare loaded bind-pose joint transforms against the source skeleton.
+4. Add deformation tests at shoulder, elbow, wrist, hip, knee, and ankle poses; measure volume loss, foldover, joint collapse, and surface discontinuities.
+5. Improve anatomical contours, hands, feet, face, skin materials, and age/build/posture-specific soft tissue.
+6. Only after those tests should the output be described as a production-ready rigged human character.

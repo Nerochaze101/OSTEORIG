@@ -494,7 +494,7 @@ export const ThreeJSkeletonViewer = forwardRef<
         b.tailPosition[0], b.tailPosition[1], b.tailPosition[2]
       );
 
-      if (boneStyle !== 'wireframe') {
+      if ((!generatedBody || bodyViewMode !== 'mesh') && boneStyle !== 'wireframe') {
         const isSelected = b.id === selectedBoneId;
         const baseColor = isSelected
           ? '#f59e0b'
@@ -549,7 +549,7 @@ export const ThreeJSkeletonViewer = forwardRef<
     });
     ctx.disposeGeometries.push(lineGeo);
     ctx.disposeMaterials.push(lineMat);
-    ctx.skeletonGroup.add(new THREE.LineSegments(lineGeo, lineMat));
+    if (!generatedBody || bodyViewMode !== 'mesh') {\n      ctx.skeletonGroup.add(new THREE.LineSegments(lineGeo, lineMat));\n    }
 
     // Render Joints + optional Joint Local Axes
     for (const j of joints) {
@@ -596,7 +596,7 @@ export const ThreeJSkeletonViewer = forwardRef<
       }
     }
 
-    // Build the body as a real THREE.SkinnedMesh, using the exact glTF joint table.
+    }\n\n    // Build the body as a real THREE.SkinnedMesh, using the exact glTF joint table.
     if (generatedBody && bodyViewMode !== 'skeleton') {
       const isTransparent = bodyViewMode === 'transparent';
       const positions: number[] = [];

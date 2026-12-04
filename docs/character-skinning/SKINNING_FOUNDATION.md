@@ -14,7 +14,7 @@
 
 All positions use the engine's right-handed, +Y-up, +Z-forward, meter coordinate system. The body field is currently parameter-driven and uses anatomical ellipsoids/capsules for pelvis, gluteal mass, abdomen, rib cage, shoulders, neck, cranium, arms, hands, thighs, knees, calves, ankles, and feet. The implicit surface is smoothed with a fixed blend radius and sampled at quality-dependent grid resolutions.
 
-The current field is a coherent baseline body volume, not a final photorealistic anatomical model. It does not yet use every skeleton landmark to position its surface, and its hands, feet, face, and soft-tissue contours still need higher anatomical fidelity.
+The current field is a coherent baseline body volume, not a final photorealistic anatomical model. It does not yet use every skeleton landmark to position its surface, and its hands, feet, face, and soft-tissue contours still need higher anatomical fidelity. The fitting stage now ray-tests deforming bone midpoints against the closed mesh instead of reporting a fixed coverage value.
 
 ## Skinning data contract
 
@@ -29,7 +29,7 @@ The exporter merges primitive vertex streams in the same order used by skin-weig
 ## Validation completed
 
 - Body skinning tests: four influences per vertex, normalized weights, stable joint indexing, missing deform-bone rejection, and non-finite vertex rejection.
-- GLB structure tests: verifies the skin, joint hierarchy, `JOINTS_0`, `WEIGHTS_0`, and inverse-bind accessor; rejects mismatched skin attribute counts.
+- GLB structure and Three.js `GLTFLoader` round-trip tests: verify the loaded object is a `SkinnedMesh`, has the expected joint hierarchy and skin attributes, and rejects mismatched skin attribute counts.
 - Continuous-surface test: verifies a single finite body primitive and checks that every undirected mesh edge is shared by exactly two triangles.
 - GitHub Actions on the current branch: TypeScript tests and production build passed.
 

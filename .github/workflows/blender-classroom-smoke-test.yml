@@ -79,9 +79,9 @@ jobs:
           with open(source, encoding="utf-8") as f:
               scene = json.load(f)
           scene["render"]["engine"] = "CYCLES"
-          scene["render"]["resolution_x"] = 960
-          scene["render"]["resolution_y"] = 540
-          scene["render"]["samples"] = 8
+          scene["render"]["resolution_x"] = 1280
+          scene["render"]["resolution_y"] = 720
+          scene["render"]["samples"] = 24
           with open(target, "w", encoding="utf-8") as f:
               json.dump(scene, f, indent=2)
           print(json.dumps(scene["render"], indent=2))

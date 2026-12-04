@@ -22,6 +22,13 @@ export interface SkinnedBodyMesh extends GeneratedBodyMesh {
 const EPSILON_SQUARED = 1e-10;
 const MAX_INFLUENCES = 4;
 
+function influenceSigma(region: BoneRecord['region']): number {
+  if (region === 'spine' || region === 'thorax' || region === 'pelvis') return 0.105;
+  if (region === 'hand' || region === 'foot') return 0.045;
+  if (region === 'skull') return 0.065;
+  return 0.075;
+}
+
 function distanceSquaredToSegment(point: Vec3, start: Vec3, end: Vec3): number {
   const dx = end[0] - start[0];
   const dy = end[1] - start[1];
@@ -60,6 +67,7 @@ export class BodySkinningEngine {
       name: bone.name,
       head: bone.headPosition,
       tail: bone.tailPosition,
+      sigma: influenceSigma(bone.region),
       zeroLength: (() => {
         const dx = bone.tailPosition[0] - bone.headPosition[0];
         const dy = bone.tailPosition[1] - bone.headPosition[1];
@@ -98,6 +106,7 @@ export class BodySkinningEngine {
           .map((segment) => ({
             index: segment.index,
             distanceSquared: distanceSquaredToSegment(point, segment.head, segment.tail),
+            sigma: segment.sigma,
           }))
           .sort((a, b) => a.distanceSquared - b.distanceSquared || a.index - b.index)
           .slice(0, MAX_INFLUENCES);
@@ -107,7 +116,13 @@ export class BodySkinningEngine {
           throw new Error('Cannot skin body mesh: all deforming animation bones have zero length.');
         }
 
-        const raw = nearest.map((item) => 1 / Math.max(item.distanceSquared, EPSILON_SQUARED));
+        // Gaussian distance falloff gives adjacent segments a smooth transition at joints.
+        // Subtract the nearest distance before exponentiation to avoid underflow while
+        // preserving the exact normalized relative influence ratios.
+        const nearestDistance = nearest[0].distanceSquared;
+        const raw = nearest.map((item) => Math.exp(
+          -(item.distanceSquared - nearestDistance) / (2 * item.sigma * item.sigma),
+        ));
         const total = raw.reduce((sum, value) => sum + value, 0);
         const normalized = raw.map((value) => value / total);
         const sumError = Math.abs(normalized.reduce((sum, value) => sum + value, 0) - 1);

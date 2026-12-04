@@ -20,7 +20,7 @@ The current field is a coherent baseline body volume, not a final photorealistic
 
 For every body vertex, calculate four influences from the closest points on deforming animation-bone line segments. Use squared-distance falloff, stable tie-breaking by bone index, and normalize weights to sum to one. Store a stable ordered joint-name table and flat `JOINTS_0` / `WEIGHTS_0` arrays with four entries per vertex. Vertices with no usable deforming bones are a hard error; zero-length bones are ignored and reported.
 
-The generated package stores the complete animation-bone hierarchy separately from the skin joint table. The joint table maps each vertex's joint indices to glTF node indices; inverse bind matrices are kept in exactly that same joint order.
+The generated package stores the complete animation-bone hierarchy separately from the skin joint table. Because the current skeleton generator leaves local transforms and inverse-bind placeholders at identity, `BodySkinRigBuilder` derives each bone's world bind transform from its head/tail segment, computes parent-relative local transforms, and calculates the inverse bind matrix from the world transform. The joint table maps each vertex's joint indices to glTF node indices; inverse bind matrices are kept in exactly that same joint order.
 
 ## glTF export
 
@@ -29,6 +29,7 @@ The exporter merges primitive vertex streams in the same order used by skin-weig
 ## Validation completed
 
 - Body skinning tests: four influences per vertex, normalized weights, stable joint indexing, missing deform-bone rejection, and non-finite vertex rejection.
+- Rig-transform tests: derive parent-relative bone transforms from world-space segments, verify inverse-bind × bind-world identity, and verify head/tail map into each bone's local frame.
 - GLB structure and Three.js `GLTFLoader` round-trip tests: verify the loaded object is a `SkinnedMesh`, has the expected joint hierarchy and skin attributes, and rejects mismatched skin attribute counts.
 - Continuous-surface test: verifies a single finite body primitive and checks that every undirected mesh edge is shared by exactly two triangles.
 - GitHub Actions on the current branch: TypeScript tests and production build passed.

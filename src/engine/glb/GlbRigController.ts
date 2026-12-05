@@ -25,7 +25,7 @@ function sideOf(name: string): 'left' | 'right' | null {
 
 function findBone(bones: THREE.Bone[], side: 'left' | 'right' | null, role: Role): THREE.Bone | undefined {
   return bones.find((bone) => {
-    const name = bone.name.replace(/\.d+$/, '');
+    const name = bone.name.replace(/\\.\\d+$/, '');
     return ROLE_PATTERNS[role].test(name) && (side === null || sideOf(name) === side);
   });
 }

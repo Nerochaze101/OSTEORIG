@@ -58,7 +58,21 @@ export function analyzeGlbScene(root: THREE.Object3D, fileBytes: number, animati
     }
   });
 
-  const bounds = new THREE.Box3().setFromObject(root);
+  // Avoid setFromObject(): SkinnedMesh.computeBoundingBox() throws when malformed
+  // GLB data is missing a position attribute. Geometry bounds are read-only and
+  // independent of the current bone pose.
+  root.updateMatrixWorld(true);
+  const bounds = new THREE.Box3();
+  root.traverse((object) => {
+    if (!(object instanceof THREE.Mesh)) return;
+    const position = object.geometry.getAttribute('position');
+    if (!position || position.count === 0) return;
+    if (!object.matrixWorld.elements.every(Number.isFinite)) return;
+    if (!object.geometry.boundingBox) object.geometry.computeBoundingBox();
+    if (object.geometry.boundingBox) {
+      bounds.union(new THREE.Box3().copy(object.geometry.boundingBox).applyMatrix4(object.matrixWorld));
+    }
+  });
   const size = bounds.isEmpty() ? new THREE.Vector3() : bounds.getSize(new THREE.Vector3());
   return {
     fileBytes, rootName: root.name || 'Scene', nodeCount, meshCount, skinnedMeshCount,

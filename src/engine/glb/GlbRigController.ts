@@ -94,7 +94,7 @@ export function buildGlbActionTargets(
       targets.set(bone, parentWorld.clone().invert().multiply(worldTarget));
       desiredWorld.set(bone, worldTarget);
     } else {
-      desiredWorld.set(bone, parentWorld.multiply(bone.quaternion.clone()));
+      desiredWorld.set(bone, parentWorld.clone().multiply(bone.quaternion.clone()));
     }
   }
 

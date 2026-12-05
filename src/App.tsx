@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import {
   Box,
   ChevronDown,
@@ -15,6 +15,9 @@ import {
   X,
 } from 'lucide-react';
 import { skeletonApi } from './api/client';
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { analyzeGlbScene, type GlbAssetDiagnostics } from './engine/glb/GlbAssetDiagnostics';
 import { BodyGeneratorPanel } from './components/BodyGeneratorPanel';
 import { DocsAndMcpModal } from './components/DocsAndMcpModal';
 import { GeneratorPanel } from './components/GeneratorPanel';
@@ -62,10 +65,18 @@ export default function App() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [glbSummary, setGlbSummary] = useState<GlbVerificationSummary | null>(null);
   const [verifyingGlb, setVerifyingGlb] = useState<boolean>(false);
+  const [importedGlbScene, setImportedGlbScene] = useState<import('three').Object3D | null>(null);
+  const [importedGlbReport, setImportedGlbReport] = useState<GlbAssetDiagnostics | null>(null);
+  const [glbActionBusy, setGlbActionBusy] = useState(false);
+  const [glbActionStatus, setGlbActionStatus] = useState('Load your original GLB to test its movements.');
+  const glbRestPoseRef = useRef<Map<THREE.Bone, THREE.Quaternion>>(new Map());
+  const glbActionFrameRef = useRef<number | null>(null);
   const [docsOpen, setDocsOpen] = useState<boolean>(false);
 
-  // Initial load: fetch templates, body templates, and default 75yo elderly reference skeleton
+  // GitHub Pages is static hosting: keep the original-GLB viewer available without API calls.
+  // The full skeleton/body generation tools require the Express backend.
   useEffect(() => {
+    if (window.location.hostname.endsWith('.github.io')) return;
     let cancelled = false;
     (async () => {
       try {
@@ -90,6 +101,174 @@ export default function App() {
       cancelled = true;
     };
   }, []);
+
+  const handleImportOriginalGlb = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    setErrorMsg(null);
+    try {
+      if (!file.name.toLowerCase().endsWith('.glb')) {
+        throw new Error('Choose a .glb file. glTF JSON files are not accepted in this import step.');
+      }
+      const buffer = await file.arrayBuffer();
+      const loader = new GLTFLoader();
+      const gltf = await new Promise<Awaited<ReturnType<GLTFLoader['parseAsync']>>>((resolve, reject) => {
+        loader.parse(buffer, '', resolve, reject);
+      });
+      const report = analyzeGlbScene(gltf.scene, file.size, gltf.animations.length);
+      const restPose = new Map<THREE.Bone, THREE.Quaternion>();
+      gltf.scene.traverse((object) => {
+        if ((object as THREE.Bone).isBone) {
+          const bone = object as THREE.Bone;
+          restPose.set(bone, bone.quaternion.clone());
+        }
+      });
+      glbRestPoseRef.current = restPose;
+      setGlbActionStatus(`Ready · ${restPose.size} bones found. Choose an action to test.`);
+      setImportedGlbScene(gltf.scene);
+      setImportedGlbReport(report);
+      setGeneratedBody(null);
+      setGlbSummary(null);
+      setMobileTab('viewport');
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Original GLB import failed.');
+    } finally {
+      event.target.value = '';
+    }
+  };
+
+  const handleClearOriginalGlb = () => {
+    if (glbActionFrameRef.current !== null) cancelAnimationFrame(glbActionFrameRef.current);
+    glbActionFrameRef.current = null;
+    for (const [bone, quaternion] of glbRestPoseRef.current) bone.quaternion.copy(quaternion);
+    glbRestPoseRef.current.clear();
+    setGlbActionBusy(false);
+    setGlbActionStatus('Load your original GLB to test its movements.');
+    setImportedGlbScene(null);
+    setImportedGlbReport(null);
+  };
+
+  const animateImportedGlb = (action: string, duration = 700): Promise<number> => {
+    const restPose = glbRestPoseRef.current;
+    if (!importedGlbScene || restPose.size === 0) return Promise.resolve(0);
+    if (glbActionFrameRef.current !== null) cancelAnimationFrame(glbActionFrameRef.current);
+
+    const targets = new Map<THREE.Bone, THREE.Quaternion>();
+    for (const [bone, base] of restPose) targets.set(bone, base.clone());
+    const names = [...restPose.keys()];
+    const sideMatch = (name: string, side: 'left' | 'right') =>
+      side === 'left' ? /(left|\\.l$|_l$|:l$|^l[_.:-])/i.test(name) : /(right|\\.r$|_r$|:r$|^r[_.:-])/i.test(name);
+    const roleMatch: Record<string, RegExp> = {
+      upperArm: /upper.?arm|arm.?upper|shoulder|humerus|(?:left|right)arm|(?:^|[._:-])arm[._:-]/i,
+      forearm: /forearm|lower.?arm|elbow/i,
+      hand: /hand|wrist/i,
+      thigh: /thigh|upper.?leg|upleg|femur/i,
+      calf: /calf|shin|lower.?leg|leg.?lower|(?:left|right)leg|(?:^|[._:-])leg[._:-]/i,
+      foot: /foot|ankle/i,
+      spine: /spine|chest|torso/i,
+      head: /head|neck/i,
+    };
+    const findBone = (side: 'left' | 'right' | null, role: keyof typeof roleMatch) =>
+      names.find((bone) => roleMatch[role].test(bone.name) && (side === null || sideMatch(bone.name, side)));
+    const touched = new Set<THREE.Bone>();
+    const rotate = (side: 'left' | 'right' | null, role: keyof typeof roleMatch, axis: 'x' | 'y' | 'z', degrees: number) => {
+      const bone = findBone(side, role);
+      if (!bone) return;
+      const rotationAxis = axis === 'x' ? new THREE.Vector3(1, 0, 0) : axis === 'y' ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(0, 0, 1);
+      const delta = new THREE.Quaternion().setFromAxisAngle(rotationAxis, THREE.MathUtils.degToRad(degrees));
+      targets.get(bone)!.multiply(delta);
+      touched.add(bone);
+    };
+
+    switch (action) {
+      case 'idle':
+        rotate(null, 'spine', 'x', 3); rotate(null, 'head', 'x', -3);
+        rotate('left', 'upperArm', 'z', -4); rotate('right', 'upperArm', 'z', 4);
+        break;
+      case 'wave':
+        rotate('right', 'upperArm', 'z', 70); rotate('right', 'upperArm', 'x', -20);
+        rotate('right', 'forearm', 'z', -55); rotate('right', 'hand', 'x', 18);
+        break;
+      case 'arms-up':
+        rotate('left', 'upperArm', 'z', -75); rotate('right', 'upperArm', 'z', 75);
+        rotate('left', 'forearm', 'z', -12); rotate('right', 'forearm', 'z', 12);
+        break;
+      case 'squat':
+        rotate('left', 'thigh', 'x', 55); rotate('right', 'thigh', 'x', 55);
+        rotate('left', 'calf', 'x', -78); rotate('right', 'calf', 'x', -78);
+        break;
+      case 'walk':
+        rotate('left', 'thigh', 'x', 25); rotate('right', 'thigh', 'x', -25);
+        rotate('left', 'calf', 'x', -18); rotate('right', 'calf', 'x', 18);
+        rotate('left', 'foot', 'x', -8); rotate('right', 'foot', 'x', 8);
+        rotate('left', 'upperArm', 'x', -18); rotate('right', 'upperArm', 'x', 18);
+        break;
+      case 'run':
+        rotate('left', 'thigh', 'x', 48); rotate('right', 'thigh', 'x', -48);
+        rotate('left', 'calf', 'x', -58); rotate('right', 'calf', 'x', 58);
+        rotate('left', 'upperArm', 'x', -42); rotate('right', 'upperArm', 'x', 42);
+        rotate('left', 'forearm', 'x', 55); rotate('right', 'forearm', 'x', -55);
+        break;
+      case 'jump':
+        rotate('left', 'thigh', 'x', -22); rotate('right', 'thigh', 'x', -22);
+        rotate('left', 'calf', 'x', 18); rotate('right', 'calf', 'x', 18);
+        rotate('left', 'foot', 'x', -12); rotate('right', 'foot', 'x', -12);
+        rotate('left', 'upperArm', 'z', -58); rotate('right', 'upperArm', 'z', 58);
+        break;
+      case 'dance':
+        rotate(null, 'spine', 'y', 22); rotate(null, 'head', 'y', -14);
+        rotate('left', 'upperArm', 'z', -62); rotate('right', 'upperArm', 'z', 62);
+        rotate('left', 'forearm', 'x', 42); rotate('right', 'forearm', 'x', -42);
+        rotate('left', 'thigh', 'x', 18); rotate('right', 'thigh', 'x', -18);
+        break;
+      case 'reset':
+      default:
+        for (const bone of names) touched.add(bone);
+    }
+
+    const start = performance.now();
+    return new Promise<number>((resolve) => {
+      const tick = (now: number) => {
+        const progress = Math.min(1, (now - start) / duration);
+        const eased = progress * progress * (3 - 2 * progress);
+        for (const [bone, base] of restPose) bone.quaternion.slerpQuaternions(base, targets.get(bone)!, eased);
+        importedGlbScene.updateMatrixWorld(true);
+        viewerRef.current?.refresh();
+        if (progress < 1) {
+          glbActionFrameRef.current = requestAnimationFrame(tick);
+        } else {
+          glbActionFrameRef.current = null;
+          resolve(touched.size);
+        }
+      };
+      glbActionFrameRef.current = requestAnimationFrame(tick);
+    });
+  };
+
+  const handleGlbAction = async (action: string) => {
+    if (glbActionBusy || !importedGlbScene) return;
+    setGlbActionBusy(true);
+    setGlbActionStatus(`Testing ${action.replace('-', ' ')}…`);
+    const matched = await animateImportedGlb(action);
+    setGlbActionStatus(matched > 0 ? `${action.replace('-', ' ')} complete · ${matched} bones moved.` : `No matching bones found for ${action.replace('-', ' ')}. Check the imported bone names.`);
+    setGlbActionBusy(false);
+  };
+
+  const handleRunAllGlbActions = async () => {
+    if (glbActionBusy || !importedGlbScene) return;
+    setGlbActionBusy(true);
+    const actions = ['idle', 'wave', 'arms-up', 'squat', 'walk', 'run', 'jump', 'dance'];
+    let passed = 0;
+    for (const action of actions) {
+      setGlbActionStatus(`Running ${action.replace('-', ' ')} (${passed + 1}/${actions.length})…`);
+      const matched = await animateImportedGlb(action, 650);
+      if (matched > 0) passed += 1;
+      await new Promise<void>((resolve) => window.setTimeout(resolve, 180));
+    }
+    await animateImportedGlb('reset', 450);
+    setGlbActionStatus(`Test sequence finished · ${passed}/${actions.length} actions found matching bones. Inspect the character for deformation issues.`);
+    setGlbActionBusy(false);
+  };
 
   const handleGenerate = async (req: GenerateSkeletonRequest) => {
     setBusy(true);
@@ -380,6 +559,15 @@ export default function App() {
         </nav>
 
         <div className="flex items-center gap-2 shrink-0">
+          <label className="min-h-[34px] lg:min-h-0 cursor-pointer rounded-md border border-cyan-500/60 px-3 py-1.5 text-xs font-semibold text-cyan-200 hover:bg-cyan-500/10 whitespace-nowrap">
+            Import Original GLB
+            <input type="file" accept=".glb,model/gltf-binary" className="hidden" onChange={handleImportOriginalGlb} />
+          </label>
+          {importedGlbScene && (
+            <button type="button" onClick={handleClearOriginalGlb} className="min-h-[34px] lg:min-h-0 rounded-md border border-slate-700 px-2 py-1.5 text-xs text-slate-300 hover:bg-slate-800 whitespace-nowrap">
+              Unload GLB
+            </button>
+          )}
           {generatedBody && (
             <button
               type="button"
@@ -500,7 +688,46 @@ export default function App() {
             selectedJointId={selectedJointId}
             onSelectBone={handleSelectBone}
             onSelectJoint={handleSelectJoint}
+            glbPreviewScene={importedGlbScene}
           />
+
+
+          {importedGlbScene && (
+            <section className="absolute right-3 top-14 z-20 w-[min(92vw,330px)] rounded-xl border border-violet-400/30 bg-[#0b1020]/95 p-3 text-slate-100 shadow-2xl backdrop-blur">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-xs font-bold tracking-wide text-violet-200">GLB ACTION TESTS</h2>
+                  <p className="mt-0.5 text-[10px] text-slate-400">Moves the imported character rig</p>
+                </div>
+                <span className="rounded bg-violet-400/10 px-2 py-1 text-[9px] text-violet-200">{glbRestPoseRef.current.size} bones</span>
+              </div>
+              <button type="button" disabled={glbActionBusy} onClick={handleRunAllGlbActions} className="mt-3 min-h-[40px] w-full rounded-lg bg-violet-500 px-3 py-2 text-xs font-bold text-white hover:bg-violet-400 disabled:cursor-wait disabled:opacity-50">
+                {glbActionBusy ? 'TESTING ACTIONS…' : '▶ RUN ALL ACTION TESTS'}
+              </button>
+              <div className="mt-2 grid grid-cols-2 gap-1.5">
+                {['idle', 'wave', 'arms-up', 'squat', 'walk', 'run', 'jump', 'dance', 'reset'].map((action) => (
+                  <button key={action} type="button" disabled={glbActionBusy} onClick={() => handleGlbAction(action)} className="min-h-[36px] rounded-md border border-slate-700 bg-slate-900/90 px-2 py-1.5 text-[10px] font-medium capitalize text-slate-200 hover:border-violet-400/60 hover:bg-violet-500/10 disabled:opacity-40">
+                    {action === 'reset' ? 'Reset Pose' : action.replace('-', ' ')}
+                  </button>
+                ))}
+              </div>
+              <p aria-live="polite" className="mt-2 rounded-md bg-slate-950/80 px-2.5 py-2 text-[10px] leading-relaxed text-slate-300">{glbActionStatus}</p>
+              <p className="mt-1 text-[9px] leading-relaxed text-slate-500">These are diagnostic pose tests, not finished motion-capture animations. Facial expressions are not tested unless the GLB has facial morph targets.</p>
+            </section>
+          )}
+
+          {importedGlbReport && (
+            <div className="pointer-events-none absolute bottom-3 left-3 z-10 max-w-[min(92vw,340px)] rounded-lg border border-cyan-500/30 bg-[#0b1220]/95 px-3 py-2 text-[10px] font-mono text-slate-200 shadow-xl">
+              <div className="mb-1 text-[11px] font-semibold text-cyan-300">Original GLB · read-only inspection</div>
+              <div>{importedGlbReport.nodeCount} nodes · {importedGlbReport.meshCount} meshes · {importedGlbReport.skinnedMeshCount} skinned</div>
+              <div>{importedGlbReport.jointCount} joints · {importedGlbReport.morphTargetMeshCount} morph-target meshes · {importedGlbReport.animationClipCount} clips</div>
+              <div className="mt-1 flex flex-wrap gap-x-3">
+                <span className={importedGlbReport.hasSkinAttributes ? 'text-emerald-300' : 'text-amber-300'}>Skin attributes: {importedGlbReport.hasSkinAttributes ? 'present' : 'missing'}</span>
+                <span className={importedGlbReport.skinWeightsNormalized ? 'text-emerald-300' : 'text-amber-300'}>Weights: {importedGlbReport.skinWeightsNormalized ? 'normalized' : 'check required'}</span>
+              </div>
+              <div className={importedGlbReport.hasValidTransforms ? 'text-emerald-300' : 'text-rose-300'}>Transforms: {importedGlbReport.hasValidTransforms ? 'finite' : 'invalid'}</div>
+            </div>
+          )}
 
           {/* Top-Left Compact Spec Readout + Mobile Layer Switch */}
           {skeleton && (

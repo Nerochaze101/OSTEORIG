@@ -18,7 +18,7 @@ import { skeletonApi } from './api/client';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { analyzeGlbScene, type GlbAssetDiagnostics } from './engine/glb/GlbAssetDiagnostics';
-import { buildGlbActionTargets, type GlbAction } from './engine/glb/GlbRigController';
+import { buildGlbActionTargets, inspectGlbRig, type GlbAction } from './engine/glb/GlbRigController';
 import { BodyGeneratorPanel } from './components/BodyGeneratorPanel';
 import { DocsAndMcpModal } from './components/DocsAndMcpModal';
 import { GeneratorPanel } from './components/GeneratorPanel';
@@ -117,6 +117,8 @@ export default function App() {
         loader.parse(buffer, '', resolve, reject);
       });
       const report = analyzeGlbScene(gltf.scene, file.size, gltf.animations.length);
+      const rigReport = inspectGlbRig(gltf.scene);
+      const mappedRoles = Object.entries(rigReport.namedRoles).filter(([, names]) => names.length > 0).map(([role]) => role);
       const restPose = new Map<THREE.Bone, THREE.Quaternion>();
       gltf.scene.traverse((object) => {
         if ((object as THREE.Bone).isBone) {
@@ -125,7 +127,7 @@ export default function App() {
         }
       });
       glbRestPoseRef.current = restPose;
-      setGlbActionStatus(`Ready · ${restPose.size} bones found. Choose an action to test.`);
+      setGlbActionStatus(`Rig inspected · ${rigReport.boneCount} bones, ${rigReport.skinnedMeshCount} skinned meshes; mapped groups: ${mappedRoles.join(', ') || 'none'}. Choose an action to test.`);
       setImportedGlbScene(gltf.scene);
       setImportedGlbReport(report);
       setGeneratedBody(null);

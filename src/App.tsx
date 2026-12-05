@@ -157,11 +157,11 @@ export default function App() {
     const sideMatch = (name: string, side: 'left' | 'right') =>
       side === 'left' ? /(left|\\.l$|_l$|:l$|^l[_.:-])/i.test(name) : /(right|\\.r$|_r$|:r$|^r[_.:-])/i.test(name);
     const roleMatch: Record<string, RegExp> = {
-      upperArm: /upper.?arm|arm.?upper|shoulder|humerus|^arm[._ -]/i,
+      upperArm: /upper.?arm|arm.?upper|shoulder|humerus|(?:left|right)arm|(?:^|[._:-])arm[._:-]/i,
       forearm: /forearm|lower.?arm|elbow/i,
       hand: /hand|wrist/i,
       thigh: /thigh|upper.?leg|upleg|femur/i,
-      calf: /calf|shin|lower.?leg|leg.?lower/i,
+      calf: /calf|shin|lower.?leg|leg.?lower|(?:left|right)leg|(?:^|[._:-])leg[._:-]/i,
       foot: /foot|ankle/i,
       spine: /spine|chest|torso/i,
       head: /head|neck/i,

@@ -61,7 +61,7 @@ export function buildGlbActionTargets(root:THREE.Object3D,restPose:RestPoseMap,a
       const stride=cycle*28*scale;
       both('thigh',X,stride,-stride);
       both('calf',X,-Math.max(0,Math.sin(phase+Math.PI/2))*42*scale,-Math.max(0,Math.sin(phase+Math.PI/2+Math.PI))*42*scale);
-      both('foot',X,-Math.max(0,-cycle)*12, -Math.max(0,cycle)*12);
+      both('foot',X,-Math.max(0,-cycle)*12, -Math.max(0,cycle)*12);\n      both('ball',X,Math.max(0,cycle)*18,Math.max(0,-cycle)*18);
       both('upperArm',X,-stride*.72,stride*.72);both('forearm',X,18*scale,18*scale);
       set(null,'pelvis',Z,Math.sin(phase*2)*2.5);set(null,'spine',Z,Math.sin(phase)*2);
       break;
@@ -85,9 +85,9 @@ export function buildGlbActionTargets(root:THREE.Object3D,restPose:RestPoseMap,a
     case 'clap':
       both('upperArm',Z,-28,28);both('forearm',Y,18,-18);both('hand',Y,8,-8);break;
     case 'point':
-      set('right','upperArm',Z,32);set('right','forearm',Y,8);set('right','indexFinger',X,0);break;
+      set('right','upperArm',Z,32);set('right','forearm',Y,8);set('right','finger',X,55);set('right','indexFinger',X,0);break;
     case 'thumbs-up':
-      set('right','upperArm',Z,24);set('right','forearm',Y,35);set('right','thumb',X,-35);set('right','finger',X,65);break;
+      set('right','upperArm',Z,24);set('right','forearm',Y,35);set('right','finger',X,65);set('right','thumb',X,-35);break;
     case 'arms-up':
       both('upperArm',Z,-72,72);both('forearm',Y,-8,8);break;
     case 'stretch':

@@ -155,7 +155,7 @@ export default function App() {
     for (const [bone, base] of restPose) targets.set(bone, base.clone());
     const names = [...restPose.keys()];
     const sideMatch = (name: string, side: 'left' | 'right') =>
-      side === 'left' ? /(left|(^|[._:\\-\\s])l($|[._:\\-\\s]))/i.test(name) : /(right|(^|[._:\\-\\s])r($|[._:\\-\\s]))/i.test(name);
+      side === 'left' ? /(left|\\.l$|_l$|:l$|^l[_.:-])/i.test(name) : /(right|\\.r$|_r$|:r$|^r[_.:-])/i.test(name);
     const roleMatch: Record<string, RegExp> = {
       upperArm: /upper.?arm|arm.?upper|shoulder|humerus|^arm[._ -]/i,
       forearm: /forearm|lower.?arm|elbow/i,
@@ -198,6 +198,7 @@ export default function App() {
       case 'walk':
         rotate('left', 'thigh', 'x', 25); rotate('right', 'thigh', 'x', -25);
         rotate('left', 'calf', 'x', -18); rotate('right', 'calf', 'x', 18);
+        rotate('left', 'foot', 'x', -8); rotate('right', 'foot', 'x', 8);
         rotate('left', 'upperArm', 'x', -18); rotate('right', 'upperArm', 'x', 18);
         break;
       case 'run':
@@ -209,6 +210,7 @@ export default function App() {
       case 'jump':
         rotate('left', 'thigh', 'x', -22); rotate('right', 'thigh', 'x', -22);
         rotate('left', 'calf', 'x', 18); rotate('right', 'calf', 'x', 18);
+        rotate('left', 'foot', 'x', -12); rotate('right', 'foot', 'x', -12);
         rotate('left', 'upperArm', 'z', -58); rotate('right', 'upperArm', 'z', 58);
         break;
       case 'dance':
@@ -219,7 +221,7 @@ export default function App() {
         break;
       case 'reset':
       default:
-        break;
+        for (const bone of names) touched.add(bone);
     }
 
     const start = performance.now();

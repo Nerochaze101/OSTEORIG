@@ -18,6 +18,7 @@ import { skeletonApi } from './api/client';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { analyzeGlbScene, type GlbAssetDiagnostics } from './engine/glb/GlbAssetDiagnostics';
+import { buildGlbActionTargets, type GlbAction } from './engine/glb/GlbRigController';
 import { BodyGeneratorPanel } from './components/BodyGeneratorPanel';
 import { DocsAndMcpModal } from './components/DocsAndMcpModal';
 import { GeneratorPanel } from './components/GeneratorPanel';
@@ -153,92 +154,30 @@ export default function App() {
     if (!importedGlbScene || restPose.size === 0) return Promise.resolve(0);
     if (glbActionFrameRef.current !== null) cancelAnimationFrame(glbActionFrameRef.current);
 
-    const targets = new Map<THREE.Bone, THREE.Quaternion>();
-    for (const [bone, base] of restPose) targets.set(bone, base.clone());
-    const names = [...restPose.keys()];
-    const sideMatch = (name: string, side: 'left' | 'right') =>
-      side === 'left' ? /(left|\\.l$|_l$|:l$|^l[_.:-])/i.test(name) : /(right|\\.r$|_r$|:r$|^r[_.:-])/i.test(name);
-    const roleMatch: Record<string, RegExp> = {
-      upperArm: /upper.?arm|arm.?upper|shoulder|humerus|(?:left|right)arm|(?:^|[._:-])arm[._:-]/i,
-      forearm: /forearm|lower.?arm|elbow/i,
-      hand: /hand|wrist/i,
-      thigh: /thigh|upper.?leg|upleg|femur/i,
-      calf: /calf|shin|lower.?leg|leg.?lower|(?:left|right)leg|(?:^|[._:-])leg[._:-]/i,
-      foot: /foot|ankle/i,
-      spine: /spine|chest|torso/i,
-      head: /head|neck/i,
-    };
-    const findBone = (side: 'left' | 'right' | null, role: keyof typeof roleMatch) =>
-      names.find((bone) => roleMatch[role].test(bone.name) && (side === null || sideMatch(bone.name, side)));
-    const touched = new Set<THREE.Bone>();
-    const rotate = (side: 'left' | 'right' | null, role: keyof typeof roleMatch, axis: 'x' | 'y' | 'z', degrees: number) => {
-      const bone = findBone(side, role);
-      if (!bone) return;
-      const rotationAxis = axis === 'x' ? new THREE.Vector3(1, 0, 0) : axis === 'y' ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(0, 0, 1);
-      const delta = new THREE.Quaternion().setFromAxisAngle(rotationAxis, THREE.MathUtils.degToRad(degrees));
-      targets.get(bone)!.multiply(delta);
-      touched.add(bone);
-    };
-
-    switch (action) {
-      case 'idle':
-        rotate(null, 'spine', 'x', 3); rotate(null, 'head', 'x', -3);
-        rotate('left', 'upperArm', 'z', -4); rotate('right', 'upperArm', 'z', 4);
-        break;
-      case 'wave':
-        rotate('right', 'upperArm', 'z', 70); rotate('right', 'upperArm', 'x', -20);
-        rotate('right', 'forearm', 'z', -55); rotate('right', 'hand', 'x', 18);
-        break;
-      case 'arms-up':
-        rotate('left', 'upperArm', 'z', -75); rotate('right', 'upperArm', 'z', 75);
-        rotate('left', 'forearm', 'z', -12); rotate('right', 'forearm', 'z', 12);
-        break;
-      case 'squat':
-        rotate('left', 'thigh', 'x', 55); rotate('right', 'thigh', 'x', 55);
-        rotate('left', 'calf', 'x', -78); rotate('right', 'calf', 'x', -78);
-        break;
-      case 'walk':
-        rotate('left', 'thigh', 'x', 25); rotate('right', 'thigh', 'x', -25);
-        rotate('left', 'calf', 'x', -18); rotate('right', 'calf', 'x', 18);
-        rotate('left', 'foot', 'x', -8); rotate('right', 'foot', 'x', 8);
-        rotate('left', 'upperArm', 'x', -18); rotate('right', 'upperArm', 'x', 18);
-        break;
-      case 'run':
-        rotate('left', 'thigh', 'x', 48); rotate('right', 'thigh', 'x', -48);
-        rotate('left', 'calf', 'x', -58); rotate('right', 'calf', 'x', 58);
-        rotate('left', 'upperArm', 'x', -42); rotate('right', 'upperArm', 'x', 42);
-        rotate('left', 'forearm', 'x', 55); rotate('right', 'forearm', 'x', -55);
-        break;
-      case 'jump':
-        rotate('left', 'thigh', 'x', -22); rotate('right', 'thigh', 'x', -22);
-        rotate('left', 'calf', 'x', 18); rotate('right', 'calf', 'x', 18);
-        rotate('left', 'foot', 'x', -12); rotate('right', 'foot', 'x', -12);
-        rotate('left', 'upperArm', 'z', -58); rotate('right', 'upperArm', 'z', 58);
-        break;
-      case 'dance':
-        rotate(null, 'spine', 'y', 22); rotate(null, 'head', 'y', -14);
-        rotate('left', 'upperArm', 'z', -62); rotate('right', 'upperArm', 'z', 62);
-        rotate('left', 'forearm', 'x', 42); rotate('right', 'forearm', 'x', -42);
-        rotate('left', 'thigh', 'x', 18); rotate('right', 'thigh', 'x', -18);
-        break;
-      case 'reset':
-      default:
-        for (const bone of names) touched.add(bone);
-    }
+    // Targets are calculated in anatomical world axes, then converted back into
+    // each bone's parent-local space. This respects the imported rig's actual
+    // joint orientations instead of assuming local X/Z mean the same thing.
+    const targets = buildGlbActionTargets(importedGlbScene, restPose, action as GlbAction);
+    const touched = [...targets].filter(([bone, target]) => {
+      const rest = restPose.get(bone)!;
+      return 1 - Math.abs(rest.dot(target)) > 0.00001;
+    }).length;
 
     const start = performance.now();
     return new Promise<number>((resolve) => {
       const tick = (now: number) => {
         const progress = Math.min(1, (now - start) / duration);
         const eased = progress * progress * (3 - 2 * progress);
-        for (const [bone, base] of restPose) bone.quaternion.slerpQuaternions(base, targets.get(bone)!, eased);
+        for (const [bone, base] of restPose) {
+          bone.quaternion.slerpQuaternions(base, targets.get(bone)!, eased);
+        }
         importedGlbScene.updateMatrixWorld(true);
         viewerRef.current?.refresh();
         if (progress < 1) {
           glbActionFrameRef.current = requestAnimationFrame(tick);
         } else {
           glbActionFrameRef.current = null;
-          resolve(touched.size);
+          resolve(touched);
         }
       };
       glbActionFrameRef.current = requestAnimationFrame(tick);

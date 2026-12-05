@@ -5,6 +5,8 @@ on:
     branches: [main, feature/human-character-skeleton-foundation]
     paths:
       - "src/engine/**"
+      - "src/App.tsx"
+      - "src/components/ThreeJSkeletonViewer.tsx"
       - "tests/**"
       - "docs/human-character-engine/**"
       - "package.json"

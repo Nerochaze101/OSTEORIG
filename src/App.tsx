@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import {
   Box,
   ChevronDown,
@@ -15,6 +15,8 @@ import {
   X,
 } from 'lucide-react';
 import { skeletonApi } from './api/client';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { analyzeGlbScene, type GlbAssetDiagnostics } from './engine/glb/GlbAssetDiagnostics';
 import { BodyGeneratorPanel } from './components/BodyGeneratorPanel';
 import { DocsAndMcpModal } from './components/DocsAndMcpModal';
 import { GeneratorPanel } from './components/GeneratorPanel';
@@ -62,6 +64,8 @@ export default function App() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [glbSummary, setGlbSummary] = useState<GlbVerificationSummary | null>(null);
   const [verifyingGlb, setVerifyingGlb] = useState<boolean>(false);
+  const [importedGlbScene, setImportedGlbScene] = useState<import('three').Object3D | null>(null);
+  const [importedGlbReport, setImportedGlbReport] = useState<GlbAssetDiagnostics | null>(null);
   const [docsOpen, setDocsOpen] = useState<boolean>(false);
 
   // Initial load: fetch templates, body templates, and default 75yo elderly reference skeleton
@@ -90,6 +94,37 @@ export default function App() {
       cancelled = true;
     };
   }, []);
+
+  const handleImportOriginalGlb = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    setErrorMsg(null);
+    try {
+      if (!file.name.toLowerCase().endsWith('.glb')) {
+        throw new Error('Choose a .glb file. glTF JSON files are not accepted in this import step.');
+      }
+      const buffer = await file.arrayBuffer();
+      const loader = new GLTFLoader();
+      const gltf = await new Promise<Awaited<ReturnType<GLTFLoader['parseAsync']>>>((resolve, reject) => {
+        loader.parse(buffer, '', resolve, reject);
+      });
+      const report = analyzeGlbScene(gltf.scene, file.size, gltf.animations.length);
+      setImportedGlbScene(gltf.scene);
+      setImportedGlbReport(report);
+      setGeneratedBody(null);
+      setGlbSummary(null);
+      setMobileTab('viewport');
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Original GLB import failed.');
+    } finally {
+      event.target.value = '';
+    }
+  };
+
+  const handleClearOriginalGlb = () => {
+    setImportedGlbScene(null);
+    setImportedGlbReport(null);
+  };
 
   const handleGenerate = async (req: GenerateSkeletonRequest) => {
     setBusy(true);
@@ -380,6 +415,15 @@ export default function App() {
         </nav>
 
         <div className="flex items-center gap-2 shrink-0">
+          <label className="min-h-[34px] lg:min-h-0 cursor-pointer rounded-md border border-cyan-500/60 px-3 py-1.5 text-xs font-semibold text-cyan-200 hover:bg-cyan-500/10 whitespace-nowrap">
+            Import Original GLB
+            <input type="file" accept=".glb,model/gltf-binary" className="hidden" onChange={handleImportOriginalGlb} />
+          </label>
+          {importedGlbScene && (
+            <button type="button" onClick={handleClearOriginalGlb} className="min-h-[34px] lg:min-h-0 rounded-md border border-slate-700 px-2 py-1.5 text-xs text-slate-300 hover:bg-slate-800 whitespace-nowrap">
+              Unload GLB
+            </button>
+          )}
           {generatedBody && (
             <button
               type="button"
@@ -500,7 +544,21 @@ export default function App() {
             selectedJointId={selectedJointId}
             onSelectBone={handleSelectBone}
             onSelectJoint={handleSelectJoint}
+            glbPreviewScene={importedGlbScene}
           />
+
+          {importedGlbReport && (
+            <div className="pointer-events-none absolute bottom-3 left-3 z-10 max-w-[min(92vw,340px)] rounded-lg border border-cyan-500/30 bg-[#0b1220]/95 px-3 py-2 text-[10px] font-mono text-slate-200 shadow-xl">
+              <div className="mb-1 text-[11px] font-semibold text-cyan-300">Original GLB · read-only inspection</div>
+              <div>{importedGlbReport.nodeCount} nodes · {importedGlbReport.meshCount} meshes · {importedGlbReport.skinnedMeshCount} skinned</div>
+              <div>{importedGlbReport.jointCount} joints · {importedGlbReport.morphTargetMeshCount} morph-target meshes · {importedGlbReport.animationClipCount} clips</div>
+              <div className="mt-1 flex flex-wrap gap-x-3">
+                <span className={importedGlbReport.hasSkinAttributes ? 'text-emerald-300' : 'text-amber-300'}>Skin attributes: {importedGlbReport.hasSkinAttributes ? 'present' : 'missing'}</span>
+                <span className={importedGlbReport.skinWeightsNormalized ? 'text-emerald-300' : 'text-amber-300'}>Weights: {importedGlbReport.skinWeightsNormalized ? 'normalized' : 'check required'}</span>
+              </div>
+              <div className={importedGlbReport.hasValidTransforms ? 'text-emerald-300' : 'text-rose-300'}>Transforms: {importedGlbReport.hasValidTransforms ? 'finite' : 'invalid'}</div>
+            </div>
+          )}
 
           {/* Top-Left Compact Spec Readout + Mobile Layer Switch */}
           {skeleton && (

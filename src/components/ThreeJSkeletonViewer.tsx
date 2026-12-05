@@ -494,7 +494,7 @@ export const ThreeJSkeletonViewer = forwardRef<
         b.tailPosition[0], b.tailPosition[1], b.tailPosition[2]
       );
 
-      if (boneStyle !== 'wireframe') {
+      if ((!generatedBody || bodyViewMode !== 'mesh') && boneStyle !== 'wireframe') {
         const isSelected = b.id === selectedBoneId;
         const baseColor = isSelected
           ? '#f59e0b'
@@ -549,10 +549,12 @@ export const ThreeJSkeletonViewer = forwardRef<
     });
     ctx.disposeGeometries.push(lineGeo);
     ctx.disposeMaterials.push(lineMat);
-    ctx.skeletonGroup.add(new THREE.LineSegments(lineGeo, lineMat));
+    if (!generatedBody || bodyViewMode !== 'mesh') {
+      ctx.skeletonGroup.add(new THREE.LineSegments(lineGeo, lineMat));
+    }
 
     // Render Joints + optional Joint Local Axes
-    for (const j of joints) {
+    for (const j of (generatedBody && bodyViewMode === 'mesh' ? [] : joints)) {
       const isSelected = j.id === selectedJointId;
       const radius = activeLayer === 'anatomical' ? 0.0085 : isSelected ? 0.022 : 0.015;
       const color = isSelected
@@ -596,32 +598,89 @@ export const ThreeJSkeletonViewer = forwardRef<
       }
     }
 
-    // Render Generated Body Mesh Primitives if available and mode allows
+    // Build the body as a real THREE.SkinnedMesh, using the exact glTF joint table.
     if (generatedBody && bodyViewMode !== 'skeleton') {
       const isTransparent = bodyViewMode === 'transparent';
+      const positions: number[] = [];
+      const normals: number[] = [];
+      const uvs: number[] = [];
+      const indices: number[] = [];
+      let vertexOffset = 0;
+      for (const primitive of generatedBody.meshData.primitives) {
+        const primitiveVertexCount = primitive.positions.length / 3;
+        positions.push(...primitive.positions);
+        normals.push(...primitive.normals);
+        uvs.push(...primitive.uvs);
+        for (const index of primitive.indices) indices.push(index + vertexOffset);
+        vertexOffset += primitiveVertexCount;
+      }
+
+      if (vertexOffset !== generatedBody.meshData.vertexCount ||
+          generatedBody.meshData.joints0.length !== vertexOffset * 4 ||
+          generatedBody.meshData.weights0.length !== vertexOffset * 4) {
+        throw new Error('Generated body skin attributes do not match the combined mesh vertex count.');
+      }
+
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+      geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(generatedBody.meshData.joints0, 4));
+      geometry.setAttribute('skinWeight', new THREE.Float32BufferAttribute(generatedBody.meshData.weights0, 4));
+      geometry.setIndex(indices);
+      geometry.computeBoundingSphere();
+      ctx.disposeGeometries.push(geometry);
+
+      // Build the full animation-bone hierarchy; skin joints reference this stable ordered array.
+      const rigBones = generatedBody.skinRig.nodes.map((node) => {
+        const bone = new THREE.Bone();
+        bone.name = node.name;
+        bone.position.fromArray(node.translation);
+        bone.quaternion.fromArray(node.rotation);
+        bone.scale.fromArray(node.scale);
+        return bone;
+      });
+      generatedBody.skinRig.nodes.forEach((node, index) => {
+        if (node.parentIndex === null) {
+          ctx.skeletonGroup.add(rigBones[index]);
+        } else {
+          const parent = rigBones[node.parentIndex];
+          if (!parent || node.parentIndex === index) {
+            throw new Error(`Generated skin rig contains an invalid parent index for '${node.name}'.`);
+          }
+          parent.add(rigBones[index]);
+        }
+      });
+      ctx.skeletonGroup.updateMatrixWorld(true);
+
+      const skinJoints = generatedBody.skinRig.jointNodeIndices.map((nodeIndex) => {
+        const bone = rigBones[nodeIndex];
+        if (!bone) throw new Error(`Generated skin joint node ${nodeIndex} does not exist.`);
+        return bone;
+      });
+      const inverseBindMatrices = generatedBody.skinRig.inverseBindMatrices.map((matrix) => {
+        if (matrix.length !== 16) throw new Error('Generated skin rig contains an invalid inverse bind matrix.');
+        return new THREE.Matrix4().fromArray(matrix);
+      });
+      const skin = new THREE.Skeleton(skinJoints, inverseBindMatrices);
+
       const bodyMat = new THREE.MeshStandardMaterial({
-        color: '#d4b299',
-        roughness: 0.65,
-        metalness: 0.05,
+        color: '#c99f83',
+        roughness: 0.72,
+        metalness: 0,
         transparent: isTransparent,
-        opacity: isTransparent ? 0.35 : 1.0,
-        wireframe: false,
+        opacity: isTransparent ? 0.34 : 1,
+        side: THREE.DoubleSide,
       });
       ctx.disposeMaterials.push(bodyMat);
 
-      for (const prim of generatedBody.meshData.primitives) {
-        const geom = new THREE.BufferGeometry();
-        geom.setAttribute('position', new THREE.Float32BufferAttribute(prim.positions, 3));
-        geom.setAttribute('normal', new THREE.Float32BufferAttribute(prim.normals, 3));
-        geom.setAttribute('uv', new THREE.Float32BufferAttribute(prim.uvs, 2));
-        geom.setIndex(prim.indices);
-        ctx.disposeGeometries.push(geom);
-
-        const bodyMesh = new THREE.Mesh(geom, bodyMat);
-        bodyMesh.castShadow = !ctx.isSoftwareGl && !isTransparent;
-        bodyMesh.receiveShadow = !ctx.isSoftwareGl;
-        ctx.skeletonGroup.add(bodyMesh);
-      }
+      const bodyMesh = new THREE.SkinnedMesh(geometry, bodyMat);
+      bodyMesh.name = `SkinnedBody_${generatedBody.bodyId}`;
+      bodyMesh.bindMode = 'attached';
+      bodyMesh.bind(skin, new THREE.Matrix4());
+      bodyMesh.castShadow = !ctx.isSoftwareGl && !isTransparent;
+      bodyMesh.receiveShadow = !ctx.isSoftwareGl;
+      ctx.skeletonGroup.add(bodyMesh);
     }
 
     // Center camera target vertically on skeleton mid-height

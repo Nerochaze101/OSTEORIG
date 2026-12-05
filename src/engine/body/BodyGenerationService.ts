@@ -1,5 +1,5 @@
 /**
- * BodyGenerationService: Orchestrates the entire human body generation pipeline, fitting, and validation.
+ * BodyGenerationService: orchestrates body generation, skin binding, rig serialization, and validation.
  */
 
 import { skeletonPipeline } from '../SkeletonPipeline';
@@ -9,6 +9,8 @@ import { bodyTemplateManager } from './BodyTemplateManager';
 import { bodyParameterEngine } from './BodyParameterEngine';
 import { bodyProportionEngine } from './BodyProportionEngine';
 import { bodyGeometryGenerator } from './BodyGeometryGenerator';
+import { bodySkinningEngine } from './BodySkinningEngine';
+import { bodySkinRigBuilder } from './BodySkinRigBuilder';
 import { bodySkeletonFittingEngine, bodyTopologyValidator } from './BodySkeletonFittingEngine';
 
 export class BodyGenerationService {
@@ -19,8 +21,10 @@ export class BodyGenerationService {
     const { template, params } = bodyParameterEngine.buildParameters(req);
     bodyProportionEngine.calculateProportions(params);
 
-    const mesh = bodyGeometryGenerator.generateMesh(params, 'standard');
+    const surfaceMesh = bodyGeometryGenerator.generateMesh(params, 'standard', skeleton.animationBones);
+    const mesh = bodySkinningEngine.bind(surfaceMesh, skeleton.animationBones);
     const { landmarkPositions, fitValidation } = bodySkeletonFittingEngine.fitBodyToSkeleton(skeleton, mesh);
+    const skinRig = bodySkinRigBuilder.build(skeleton.animationBones, mesh.jointNames);
     const topologyValidation = bodyTopologyValidator.validateTopology(mesh);
 
     const bodyId = `body_${Math.random().toString(36).substring(2, 10)}`;
@@ -28,7 +32,7 @@ export class BodyGenerationService {
       bodyId,
       skeletonId: skeleton.metadata.skeletonId,
       templateId: template.id,
-      generatorVersion: '1.0.0',
+      generatorVersion: '1.2.0-skinned-rig-transforms',
       creationTimestamp: new Date().toISOString(),
       heightCm: params.heightCm,
       ageGroup: params.ageGroup,
@@ -47,6 +51,7 @@ export class BodyGenerationService {
       skeletonFitValidation: fitValidation,
       generationStatus: topologyValidation.status === 'failed' ? 'failed' : fitValidation.status === 'aligned' ? 'completed' : 'fitting_warning',
       meshData: mesh,
+      skinRig,
     };
 
     this.bodies.set(bodyId, pkg);
@@ -55,9 +60,7 @@ export class BodyGenerationService {
 
   getBody(bodyId: string): GeneratedBodyPackage {
     const body = this.bodies.get(bodyId);
-    if (!body) {
-      throw new Error(`Body asset '${bodyId}' not found.`);
-    }
+    if (!body) throw new Error(`Body asset '${bodyId}' not found.`);
     return body;
   }
 

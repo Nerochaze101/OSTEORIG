@@ -1,0 +1,51 @@
+name: Human Character Engine Validation
+
+on:
+  push:
+    branches: [main, feature/human-character-skeleton-foundation]
+    paths:
+      - "src/engine/**"
+      - "tests/**"
+      - "docs/human-character-engine/**"
+      - "package.json"
+      - "bun.lock"
+      - ".github/workflows/human-character-engine-validation.yml"
+  pull_request:
+    paths:
+      - "src/engine/**"
+      - "tests/**"
+      - "docs/human-character-engine/**"
+      - "package.json"
+      - "bun.lock"
+      - ".github/workflows/human-character-engine-validation.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: human-character-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: TypeScript tests and production build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: npm install --legacy-peer-deps --no-audit --no-fund
+
+      - name: Run skeleton and engine tests
+        run: npm test
+
+      - name: Build application
+        run: npm run build

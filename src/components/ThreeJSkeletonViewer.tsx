@@ -114,6 +114,7 @@ export const ThreeJSkeletonViewer = forwardRef<
     selectedJointId,
     onSelectBone,
     onSelectJoint,
+    glbPreviewScene,
   } = props;
 
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -463,6 +464,27 @@ export const ThreeJSkeletonViewer = forwardRef<
     ctx.boneMeshMap.clear();
     ctx.jointMeshMap.clear();
 
+    // When an original GLB is loaded, display that asset directly and do not
+    // overlay the separate procedural skeleton/body. This keeps the source rig
+    // visually authoritative until an explicit retarget map exists.
+    if (glbPreviewScene) {
+      ctx.skeletonGroup.add(glbPreviewScene);
+      ctx.skeletonGroup.updateMatrixWorld(true);
+      const bounds = new THREE.Box3().setFromObject(glbPreviewScene);
+      if (!bounds.isEmpty()) {
+        const center = bounds.getCenter(new THREE.Vector3());
+        const size = bounds.getSize(new THREE.Vector3());
+        const distance = Math.max(1.8, Math.max(size.x, size.y, size.z) * 2.15);
+        ctx.controls.target.copy(center);
+        ctx.camDistance = distance;
+        ctx.perspCam.position.set(center.x + distance * 0.52, center.y + size.y * 0.18, center.z + distance * 0.9);
+        ctx.orthoCam.position.copy(ctx.perspCam.position);
+        ctx.controls.update();
+      }
+      ctx.requestRender();
+      return;
+    }
+
     if (!skeleton) {
       ctx.requestRender();
       return;
@@ -691,7 +713,7 @@ export const ThreeJSkeletonViewer = forwardRef<
     }
     ctx.camDistance = Math.max(1.2, skeleton.metadata.proportions.heightMeters * 1.45);
     ctx.requestRender();
-  }, [skeleton, generatedBody, bodyViewMode, activeLayer, boneStyle, showJointAxes, selectedBoneId, selectedJointId]);
+  }, [skeleton, generatedBody, glbPreviewScene, bodyViewMode, activeLayer, boneStyle, showJointAxes, selectedBoneId, selectedJointId]);
 
   useImperativeHandle(ref, () => ({
     setCameraPreset(preset: CameraPreset) {

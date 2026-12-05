@@ -37,6 +37,7 @@ export interface ThreeJSkeletonViewerProps {
 
 export interface ThreeJSkeletonViewerHandle {
   setCameraPreset: (preset: CameraPreset) => void;
+  refresh: () => void;
   verifyGlbRoundTrip: (glbBuffer: ArrayBuffer) => Promise<GlbVerificationSummary>;
 }
 
@@ -716,6 +717,10 @@ export const ThreeJSkeletonViewer = forwardRef<
   }, [skeleton, generatedBody, glbPreviewScene, bodyViewMode, activeLayer, boneStyle, showJointAxes, selectedBoneId, selectedJointId]);
 
   useImperativeHandle(ref, () => ({
+    refresh() {
+      sceneCtxRef.current?.requestRender();
+    },
+
     setCameraPreset(preset: CameraPreset) {
       const ctx = sceneCtxRef.current;
       if (!ctx) return;

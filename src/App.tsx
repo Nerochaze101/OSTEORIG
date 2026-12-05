@@ -17,8 +17,9 @@ import {
 import { skeletonApi } from './api/client';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { analyzeGlbScene, type GlbAssetDiagnostics } from './engine/glb/GlbAssetDiagnostics';
-import { buildGlbActionTargets, inspectGlbRig, GLB_ACTIONS, type GlbAction } from './engine/glb/GlbRigController';
+import { buildGlbActionTargets, buildGlbAnimationClips, inspectGlbRig, GLB_ACTIONS, type GlbAction } from './engine/glb/GlbRigController';
 import { BodyGeneratorPanel } from './components/BodyGeneratorPanel';
 import { DocsAndMcpModal } from './components/DocsAndMcpModal';
 import { GeneratorPanel } from './components/GeneratorPanel';
@@ -200,6 +201,30 @@ export default function App() {
     const matched = await animateImportedGlb(action, cyclic ? 900 : 700, cyclic);
     setGlbActionStatus(matched > 0 ? `${action.replace('-', ' ')} test finished · ${matched} bones controlled.` : `No matching bones found for ${action.replace('-', ' ')}. Check the imported bone names.`);
     setGlbActionBusy(false);
+  };
+
+
+  const handleExportAnimatedGlb = async () => {
+    if (!importedGlbScene || glbRestPoseRef.current.size === 0) return;
+    setGlbActionBusy(true);
+    setGlbActionStatus('Baking animation clips into an exported GLB…');
+    try {
+      const clips = buildGlbAnimationClips(importedGlbScene, glbRestPoseRef.current);
+      const exporter = new GLTFExporter();
+      const result = await exporter.parseAsync(importedGlbScene, { binary: true, animations: clips });
+      const blob = new Blob([result as ArrayBuffer], { type: 'model/gltf-binary' });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = 'OSTEORIG_Animated_Character.glb';
+      anchor.click();
+      URL.revokeObjectURL(url);
+      setGlbActionStatus(`Exported animated GLB · ${clips.length} embedded clips · original skeleton and mesh retained.`);
+    } catch (err) {
+      setGlbActionStatus(err instanceof Error ? `Animation export failed: ${err.message}` : 'Animation export failed.');
+    } finally {
+      setGlbActionBusy(false);
+    }
   };
 
   const handleRunAllGlbActions = async () => {
@@ -652,6 +677,9 @@ export default function App() {
               </div>
               <button type="button" disabled={glbActionBusy} onClick={handleRunAllGlbActions} className="mt-3 min-h-[40px] w-full rounded-lg bg-violet-500 px-3 py-2 text-xs font-bold text-white hover:bg-violet-400 disabled:cursor-wait disabled:opacity-50">
                 {glbActionBusy ? 'TESTING ACTIONS…' : '▶ RUN ALL ACTION TESTS'}
+              </button>
+              <button type="button" disabled={glbActionBusy} onClick={handleExportAnimatedGlb} className="mt-2 min-h-[40px] w-full rounded-lg border border-emerald-400/40 bg-emerald-500/15 px-3 py-2 text-xs font-bold text-emerald-200 hover:bg-emerald-500/25 disabled:opacity-50">
+                ↓ EXPORT ANIMATED GLB
               </button>
               <div className="mt-2 grid max-h-[48vh] grid-cols-3 gap-1.5 overflow-y-auto pr-1">
                 {GLB_ACTIONS.map((action) => (

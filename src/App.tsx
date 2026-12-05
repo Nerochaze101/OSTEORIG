@@ -43,6 +43,54 @@ import type { BodyTemplate, GeneratedBodyPackage } from './engine/body/bodyTypes
 
 type MobileTab = 'viewport' | 'configure' | 'hierarchy' | 'inspect' | 'body';
 
+async function readGlbFromZip(file: File): Promise<ArrayBuffer> {
+  const archive = await file.arrayBuffer();
+  const view = new DataView(archive);
+  const bytes = new Uint8Array(archive);
+  let eocd = -1;
+  const scanStart = Math.max(0, bytes.length - 65557);
+  for (let offset = bytes.length - 22; offset >= scanStart; offset -= 1) {
+    if (view.getUint32(offset, true) === 0x06054b50) {
+      eocd = offset;
+      break;
+    }
+  }
+  if (eocd < 0) throw new Error('The ZIP archive directory could not be read.');
+  const entryCount = view.getUint16(eocd + 10, true);
+  let cursor = view.getUint32(eocd + 16, true);
+  const decoder = new TextDecoder();
+  for (let index = 0; index < entryCount; index += 1) {
+    if (view.getUint32(cursor, true) !== 0x02014b50) break;
+    const method = view.getUint16(cursor + 10, true);
+    const compressedSize = view.getUint32(cursor + 20, true);
+    const nameLength = view.getUint16(cursor + 28, true);
+    const extraLength = view.getUint16(cursor + 30, true);
+    const commentLength = view.getUint16(cursor + 32, true);
+    const localOffset = view.getUint32(cursor + 42, true);
+    const name = decoder.decode(bytes.subarray(cursor + 46, cursor + 46 + nameLength));
+    if (name.toLowerCase().endsWith('/character.glb') || name.toLowerCase() === 'character.glb') {
+      if (view.getUint32(localOffset, true) !== 0x04034b50) {
+        throw new Error('The character GLB entry has an invalid ZIP header.');
+      }
+      const localNameLength = view.getUint16(localOffset + 26, true);
+      const localExtraLength = view.getUint16(localOffset + 28, true);
+      const dataStart = localOffset + 30 + localNameLength + localExtraLength;
+      const compressed = bytes.slice(dataStart, dataStart + compressedSize);
+      if (method === 0) return compressed.buffer;
+      if (method === 8) {
+        if (typeof DecompressionStream === 'undefined') {
+          throw new Error('This browser cannot extract compressed ZIP files. Extract character.glb first, then import it.');
+        }
+        const stream = new Blob([compressed]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+        return await new Response(stream).arrayBuffer();
+      }
+      throw new Error(`Unsupported ZIP compression method: ${method}.`);
+    }
+    cursor += 46 + nameLength + extraLength + commentLength;
+  }
+  throw new Error('No character.glb was found inside this ZIP archive.');
+}
+
 export default function App() {
   const viewerRef = useRef<ThreeJSkeletonViewerHandle | null>(null);
 
@@ -114,15 +162,16 @@ export default function App() {
     if (!file) return;
     setErrorMsg(null);
     try {
-      if (!file.name.toLowerCase().endsWith('.glb')) {
-        throw new Error('Choose a .glb file. glTF JSON files are not accepted in this import step.');
+      const lowerName = file.name.toLowerCase();
+      if (!lowerName.endsWith('.glb') && !lowerName.endsWith('.zip')) {
+        throw new Error('Choose the character .glb file or the original character ZIP archive.');
       }
-      const buffer = await file.arrayBuffer();
+      const buffer = lowerName.endsWith('.zip') ? await readGlbFromZip(file) : await file.arrayBuffer();
       const loader = new GLTFLoader();
       const gltf = await new Promise<Awaited<ReturnType<GLTFLoader['parseAsync']>>>((resolve, reject) => {
         loader.parse(buffer, '', resolve, reject);
       });
-      const report = analyzeGlbScene(gltf.scene, file.size, gltf.animations.length);
+      const report = analyzeGlbScene(gltf.scene, buffer.byteLength, gltf.animations.length);
       const rigReport = inspectGlbRig(gltf.scene);
       const mappedRoles = Object.entries(rigReport.namedRoles).filter(([, names]) => names.length > 0).map(([role]) => role);
       const restPose = new Map<THREE.Bone, THREE.Quaternion>();
@@ -591,7 +640,7 @@ export default function App() {
         <div className="flex items-center gap-2 shrink-0">
           <label className="min-h-[34px] lg:min-h-0 cursor-pointer rounded-md border border-cyan-500/60 px-3 py-1.5 text-xs font-semibold text-cyan-200 hover:bg-cyan-500/10 whitespace-nowrap">
             Import Original GLB
-            <input type="file" accept=".glb,model/gltf-binary" className="hidden" onChange={handleImportOriginalGlb} />
+            <input type="file" accept=".glb,.zip,model/gltf-binary,application/zip" className="hidden" onChange={handleImportOriginalGlb} />
           </label>
           {importedGlbScene && (
             <button type="button" onClick={handleClearOriginalGlb} className="min-h-[34px] lg:min-h-0 rounded-md border border-slate-700 px-2 py-1.5 text-xs text-slate-300 hover:bg-slate-800 whitespace-nowrap">

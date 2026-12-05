@@ -18,7 +18,7 @@ import { skeletonApi } from './api/client';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { analyzeGlbScene, type GlbAssetDiagnostics } from './engine/glb/GlbAssetDiagnostics';
-import { buildGlbActionTargets, inspectGlbRig, type GlbAction } from './engine/glb/GlbRigController';
+import { buildGlbActionTargets, inspectGlbRig, GLB_ACTIONS, type GlbAction } from './engine/glb/GlbRigController';
 import { BodyGeneratorPanel } from './components/BodyGeneratorPanel';
 import { DocsAndMcpModal } from './components/DocsAndMcpModal';
 import { GeneratorPanel } from './components/GeneratorPanel';
@@ -151,7 +151,7 @@ export default function App() {
     setImportedGlbReport(null);
   };
 
-  const animateImportedGlb = (action: string, duration = 700): Promise<number> => {
+  const animateImportedGlb = (action: string, duration = 700, loop = false): Promise<number> => {
     const restPose = glbRestPoseRef.current;
     if (!importedGlbScene || restPose.size === 0) return Promise.resolve(0);
     if (glbActionFrameRef.current !== null) cancelAnimationFrame(glbActionFrameRef.current);
@@ -166,12 +166,18 @@ export default function App() {
     }).length;
 
     const start = performance.now();
+    const totalDuration = loop ? duration * 2 : duration;
     return new Promise<number>((resolve) => {
       const tick = (now: number) => {
-        const progress = Math.min(1, (now - start) / duration);
+        const elapsed = now - start;
+        const progress = Math.min(1, elapsed / totalDuration);
         const eased = progress * progress * (3 - 2 * progress);
+        const frameTargets = loop
+          ? buildGlbActionTargets(importedGlbScene, restPose, action as GlbAction, (elapsed / duration) * Math.PI * 2)
+          : targets;
         for (const [bone, base] of restPose) {
-          bone.quaternion.slerpQuaternions(base, targets.get(bone)!, eased);
+          if (loop) bone.quaternion.copy(frameTargets.get(bone) ?? base);
+          else bone.quaternion.slerpQuaternions(base, frameTargets.get(bone) ?? base, eased);
         }
         importedGlbScene.updateMatrixWorld(true);
         viewerRef.current?.refresh();
@@ -190,21 +196,23 @@ export default function App() {
     if (glbActionBusy || !importedGlbScene) return;
     setGlbActionBusy(true);
     setGlbActionStatus(`Testing ${action.replace('-', ' ')}…`);
-    const matched = await animateImportedGlb(action);
-    setGlbActionStatus(matched > 0 ? `${action.replace('-', ' ')} complete · ${matched} bones moved.` : `No matching bones found for ${action.replace('-', ' ')}. Check the imported bone names.`);
+    const cyclic = ['idle', 'walk', 'run', 'jog', 'sprint', 'dance'].includes(action);
+    const matched = await animateImportedGlb(action, cyclic ? 900 : 700, cyclic);
+    setGlbActionStatus(matched > 0 ? `${action.replace('-', ' ')} test finished · ${matched} bones controlled.` : `No matching bones found for ${action.replace('-', ' ')}. Check the imported bone names.`);
     setGlbActionBusy(false);
   };
 
   const handleRunAllGlbActions = async () => {
     if (glbActionBusy || !importedGlbScene) return;
     setGlbActionBusy(true);
-    const actions = ['idle', 'wave', 'arms-up', 'squat', 'walk', 'run', 'jump', 'dance'];
+    const actions = GLB_ACTIONS.filter((action) => action !== 'reset');
     let passed = 0;
     for (const action of actions) {
       setGlbActionStatus(`Running ${action.replace('-', ' ')} (${passed + 1}/${actions.length})…`);
-      const matched = await animateImportedGlb(action, 650);
+      const cyclic = ['idle', 'walk', 'run', 'jog', 'sprint', 'dance'].includes(action);
+      const matched = await animateImportedGlb(action, cyclic ? 500 : 420, cyclic);
       if (matched > 0) passed += 1;
-      await new Promise<void>((resolve) => window.setTimeout(resolve, 180));
+      await new Promise<void>((resolve) => window.setTimeout(resolve, 90));
     }
     await animateImportedGlb('reset', 450);
     setGlbActionStatus(`Test sequence finished · ${passed}/${actions.length} actions found matching bones. Inspect the character for deformation issues.`);
@@ -645,15 +653,15 @@ export default function App() {
               <button type="button" disabled={glbActionBusy} onClick={handleRunAllGlbActions} className="mt-3 min-h-[40px] w-full rounded-lg bg-violet-500 px-3 py-2 text-xs font-bold text-white hover:bg-violet-400 disabled:cursor-wait disabled:opacity-50">
                 {glbActionBusy ? 'TESTING ACTIONS…' : '▶ RUN ALL ACTION TESTS'}
               </button>
-              <div className="mt-2 grid grid-cols-2 gap-1.5">
-                {['idle', 'wave', 'arms-up', 'squat', 'walk', 'run', 'jump', 'dance', 'reset'].map((action) => (
+              <div className="mt-2 grid max-h-[48vh] grid-cols-3 gap-1.5 overflow-y-auto pr-1">
+                {GLB_ACTIONS.map((action) => (
                   <button key={action} type="button" disabled={glbActionBusy} onClick={() => handleGlbAction(action)} className="min-h-[36px] rounded-md border border-slate-700 bg-slate-900/90 px-2 py-1.5 text-[10px] font-medium capitalize text-slate-200 hover:border-violet-400/60 hover:bg-violet-500/10 disabled:opacity-40">
                     {action === 'reset' ? 'Reset Pose' : action.replace('-', ' ')}
                   </button>
                 ))}
               </div>
               <p aria-live="polite" className="mt-2 rounded-md bg-slate-950/80 px-2.5 py-2 text-[10px] leading-relaxed text-slate-300">{glbActionStatus}</p>
-              <p className="mt-1 text-[9px] leading-relaxed text-slate-500">These are diagnostic pose tests, not finished motion-capture animations. Facial expressions are not tested unless the GLB has facial morph targets.</p>
+              <p className="mt-1 text-[9px] leading-relaxed text-slate-500">Cyclic actions run through repeated movement phases. These are procedural rig tests; verify the character visually before treating them as production motion capture.</p>
             </section>
           )}
 

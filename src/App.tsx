@@ -639,7 +639,7 @@ export default function App() {
 
         <div className="flex items-center gap-2 shrink-0">
           <label className="min-h-[34px] lg:min-h-0 cursor-pointer rounded-md border border-cyan-500/60 px-3 py-1.5 text-xs font-semibold text-cyan-200 hover:bg-cyan-500/10 whitespace-nowrap">
-            Import Original GLB
+            Import Character ZIP / GLB
             <input type="file" accept=".glb,.zip,model/gltf-binary,application/zip" className="hidden" onChange={handleImportOriginalGlb} />
           </label>
           {importedGlbScene && (

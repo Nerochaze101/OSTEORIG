@@ -134,6 +134,47 @@ export function buildGlbActionTargets(root:THREE.Object3D,restPose:RestPoseMap,a
   }
   return targets;
 }
+
+/**
+ * Bake the procedural rig actions into reusable Three.js animation clips.
+ * Cyclic clips contain a full loop; pose actions blend in, hold briefly, then return to rest.
+ */
+export function buildGlbAnimationClips(
+  root: THREE.Object3D,
+  restPose: RestPoseMap,
+  sampleCount = 24,
+): THREE.AnimationClip[] {
+  const cyclic = new Set<GlbAction>(['idle','walk','jog','run','sprint','dance']);
+  return GLB_ACTIONS.filter((action) => action !== 'reset' && action !== 'stand').map((action) => {
+    const times: number[] = [];
+    const samples = new Map<THREE.Bone, number[]>();
+    for (const bone of restPose.keys()) samples.set(bone, []);
+    const frames = cyclic.has(action as GlbAction) ? sampleCount + 1 : 4;
+    const duration = cyclic.has(action as GlbAction) ? 2 : 1.4;
+    for (let frame = 0; frame < frames; frame++) {
+      const t = frame / (frames - 1);
+      times.push(t * duration);
+      const phase = t * Math.PI * 2;
+      const targets = buildGlbActionTargets(root, restPose, action, phase);
+      for (const [bone, rest] of restPose) {
+        const target = targets.get(bone) ?? rest;
+        let q: THREE.Quaternion;
+        if (cyclic.has(action as GlbAction)) {
+          q = target.clone();
+        } else {
+          const blend = frame === 0 || frame === 3 ? 0 : frame === 1 ? 1 : 1;
+          q = rest.clone().slerp(target, blend);
+        }
+        samples.get(bone)!.push(q.x, q.y, q.z, q.w);
+      }
+    }
+    const tracks = [...samples].map(([bone, values]) =>
+      new THREE.QuaternionKeyframeTrack(`${bone.name}.quaternion`, times, values),
+    );
+    return new THREE.AnimationClip(action, duration, tracks);
+  });
+}
+
 export function inspectGlbRig(root:THREE.Object3D):{
   boneCount:number;skinnedMeshCount:number;missingParentBones:string[];duplicateNames:string[];
   namedRoles:Record<string,string[]>;unmappedBones:string[];

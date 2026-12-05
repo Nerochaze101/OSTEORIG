@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { buildGlbActionTargets, GLB_ACTIONS, inspectGlbRig } from '../src/engine/glb/GlbRigController';
+import { buildGlbActionTargets, buildGlbAnimationClips, GLB_ACTIONS, inspectGlbRig } from '../src/engine/glb/GlbRigController';
 
 function makeRig() {
   const root = new THREE.Group();
@@ -61,5 +61,20 @@ describe('original GLB movement controller', () => {
     )).toBeGreaterThan(0.01);
     const reset = buildGlbActionTargets(root, rest, 'reset');
     for (const [bone, q] of reset) expect(q.angleTo(rest.get(bone)!)).toBeLessThan(1e-6);
+  });
+  it('bakes reusable animation clips with quaternion tracks for the imported rig', () => {
+    const { root, rest } = makeRig();
+    const clips = buildGlbAnimationClips(root, rest, 12);
+    expect(clips.length).toBe(GLB_ACTIONS.length - 2);
+    expect(clips.map(c => c.name)).toContain('walk');
+    expect(clips.map(c => c.name)).toContain('wave');
+    for (const clip of clips) {
+      expect(clip.duration).toBeGreaterThan(0);
+      expect(clip.tracks.length).toBe(rest.size);
+      for (const track of clip.tracks) {
+        expect(track.times.length).toBeGreaterThan(1);
+        expect(track.values.every(Number.isFinite)).toBe(true);
+      }
+    }
   });
 });

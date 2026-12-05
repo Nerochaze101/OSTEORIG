@@ -73,8 +73,10 @@ export default function App() {
   const glbActionFrameRef = useRef<number | null>(null);
   const [docsOpen, setDocsOpen] = useState<boolean>(false);
 
-  // Initial load: fetch templates, body templates, and default 75yo elderly reference skeleton
+  // GitHub Pages is static hosting: keep the original-GLB viewer available without API calls.
+  // The full skeleton/body generation tools require the Express backend.
   useEffect(() => {
+    if (window.location.hostname.endsWith('.github.io')) return;
     let cancelled = false;
     (async () => {
       try {

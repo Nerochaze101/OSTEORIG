@@ -7,7 +7,7 @@ export const GLB_ACTIONS = [
 ] as const;
 export type GlbAction = typeof GLB_ACTIONS[number];
 export type RestPoseMap = Map<THREE.Bone, THREE.Quaternion>;
-type Role = 'pelvis'|'spine'|'head'|'clavicle'|'upperArm'|'forearm'|'hand'|'finger'|'thigh'|'calf'|'foot'|'ball';
+type Role = 'pelvis'|'spine'|'head'|'clavicle'|'upperArm'|'forearm'|'hand'|'finger'|'indexFinger'|'thumb'|'thigh'|'calf'|'foot'|'ball';
 const ROLE_PATTERNS: Record<Role, RegExp> = {
   pelvis: /^pelvis$/i,
   spine: /^(?:spine(?:[_ .:-].*)?|chest|torso)$/i,
@@ -16,7 +16,7 @@ const ROLE_PATTERNS: Record<Role, RegExp> = {
   upperArm: /^(?:upperarm|upper_arm|arm_upper|humerus)(?:[_ .:-].*)?$/i,
   forearm: /^(?:lowerarm|lower_arm|forearm)(?:[_ .:-].*)?$/i,
   hand: /^(?:hand|wrist)(?:[_ .:-].*)?$/i,
-  finger: /^(?:thumb|index|middle|ring|pinky)(?:[_ .:-].*)?$/i,
+  finger: /^(?:thumb|index|middle|ring|pinky)(?:[_ .:-].*)?$/i,\n  indexFinger: /^index(?:[_ .:-].*)?$/i,\n  thumb: /^thumb(?:[_ .:-].*)?$/i,
   thigh: /^(?:thigh|upperleg|upper_leg|upleg|femur)(?:[_ .:-].*)?$/i,
   calf: /^(?:calf|shin|lowerleg|lower_leg|leg_lower)(?:[_ .:-].*)?$/i,
   foot: /^(?:foot|ankle)(?:[_ .:-].*)?$/i,
@@ -56,7 +56,7 @@ export function buildGlbActionTargets(root:THREE.Object3D,restPose:RestPoseMap,a
       both('upperArm',Z,-3,3);break;
     case 'walk': case 'jog': case 'run': case 'sprint': {
       const scale=action==='walk'?1:action==='jog'?1.25:action==='run'?1.65:2.05;
-      const stride=cycle*28*scale, knee=Math.max(0,Math.sin(phase+Math.PI/2))*action==='walk'?0:0;
+      const stride=cycle*28*scale;
       both('thigh',X,stride,-stride);
       both('calf',X,-Math.max(0,Math.sin(phase+Math.PI/2))*42*scale,-Math.max(0,Math.sin(phase+Math.PI/2+Math.PI))*42*scale);
       both('foot',X,-Math.max(0,-cycle)*12, -Math.max(0,cycle)*12);
@@ -83,9 +83,9 @@ export function buildGlbActionTargets(root:THREE.Object3D,restPose:RestPoseMap,a
     case 'clap':
       both('upperArm',Z,-28,28);both('forearm',Y,18,-18);both('hand',Y,8,-8);break;
     case 'point':
-      set('right','upperArm',Z,32);set('right','forearm',Y,8);set('right','index_01_r' as Role,X,0);break;
+      set('right','upperArm',Z,32);set('right','forearm',Y,8);set('right','indexFinger',X,0);break;
     case 'thumbs-up':
-      set('right','upperArm',Z,24);set('right','forearm',Y,35);set('right','thumb' as Role,X,-35);set('right','finger',X,65);break;
+      set('right','upperArm',Z,24);set('right','forearm',Y,35);set('right','thumb',X,-35);set('right','finger',X,65);break;
     case 'arms-up':
       both('upperArm',Z,-72,72);both('forearm',Y,-8,8);break;
     case 'stretch':

@@ -14,7 +14,8 @@
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap" rel="stylesheet" />
   </head>
   <body class="bg-slate-950 text-slate-100 antialiased selection:bg-cyan-500/30 selection:text-cyan-100">
-    <div id="root"></div>
+    <div id="root"><div id="boot-message" style="min-height:100vh;display:grid;place-content:center;padding:24px;background:#07090e;color:#f1f5f9;font:16px system-ui,sans-serif;text-align:center">Starting OSTEORIG…</div></div>
+    <script>window.setTimeout(function(){var m=document.getElementById("boot-message");if(m){m.textContent="OSTEORIG JavaScript did not start. This usually means the published app files are missing or their paths are incorrect. Please send a screenshot of this message."; }},12000);</script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

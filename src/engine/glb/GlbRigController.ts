@@ -61,7 +61,8 @@ export function buildGlbActionTargets(root:THREE.Object3D,restPose:RestPoseMap,a
       const stride=cycle*28*scale;
       both('thigh',X,stride,-stride);
       both('calf',X,-Math.max(0,Math.sin(phase+Math.PI/2))*42*scale,-Math.max(0,Math.sin(phase+Math.PI/2+Math.PI))*42*scale);
-      both('foot',X,-Math.max(0,-cycle)*12, -Math.max(0,cycle)*12);\n      both('ball',X,Math.max(0,cycle)*18,Math.max(0,-cycle)*18);
+      both('foot',X,-Math.max(0,-cycle)*12, -Math.max(0,cycle)*12);
+      both('ball',X,Math.max(0,cycle)*18,Math.max(0,-cycle)*18);
       both('upperArm',X,-stride*.72,stride*.72);both('forearm',X,18*scale,18*scale);
       set(null,'pelvis',Z,Math.sin(phase*2)*2.5);set(null,'spine',Z,Math.sin(phase)*2);
       break;

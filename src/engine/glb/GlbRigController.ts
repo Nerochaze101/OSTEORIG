@@ -25,7 +25,7 @@ function sideOf(name: string): 'left' | 'right' | null {
 
 function findBone(bones: THREE.Bone[], side: 'left' | 'right' | null, role: Role): THREE.Bone | undefined {
   return bones.find((bone) => {
-    const name = bone.name.replace(/\\.\\d+$/, '');
+    const name = bone.name.replace(/\.\d+$/, '');
     return ROLE_PATTERNS[role].test(name) && (side === null || sideOf(name) === side);
   });
 }
@@ -59,21 +59,44 @@ export function buildGlbActionTargets(
   const worldForward = new THREE.Vector3(0, 0, 1);
   const targets = new Map<THREE.Bone, THREE.Quaternion>();
   const restWorld = new Map<THREE.Bone, THREE.Quaternion>();
+  const worldDeltas = new Map<THREE.Bone, THREE.Quaternion>();
+  const desiredWorld = new Map<THREE.Bone, THREE.Quaternion>();
   for (const bone of bones) {
-    const world = bone.getWorldQuaternion(new THREE.Quaternion());
-    restWorld.set(bone, world);
+    restWorld.set(bone, bone.getWorldQuaternion(new THREE.Quaternion()));
     targets.set(bone, bone.quaternion.clone());
   }
 
+  // Record intended world-space rotations first. Local targets are resolved
+  // in hierarchy order below so a moving parent is not accidentally applied
+  // a second time to a child target.
   const rotate = (side: 'left' | 'right' | null, role: Role, axis: THREE.Vector3, degrees: number) => {
     const bone = findBone(bones, side, role);
     if (!bone) return;
-    const worldTarget = targetWorldRotation(bone, restWorld.get(bone)!, axis, degrees);
-    const parentWorld = bone.parent
-      ? bone.parent.getWorldQuaternion(new THREE.Quaternion())
-      : new THREE.Quaternion();
-    targets.set(bone, parentWorld.invert().multiply(worldTarget));
+    const delta = new THREE.Quaternion().setFromAxisAngle(
+      axis.clone().normalize(),
+      THREE.MathUtils.degToRad(degrees),
+    );
+    worldDeltas.set(bone, delta);
   };
+
+  // Bones are collected in scene traversal order (parents before children).
+  // Untargeted children retain their rest local rotation and naturally follow
+  // the parent; explicitly targeted children are converted against the
+  // parent's desired world rotation.
+  for (const bone of bones) {
+    const parent = bone.parent as THREE.Bone | null;
+    const parentWorld = parent && (parent as THREE.Bone).isBone
+      ? desiredWorld.get(parent as THREE.Bone) ?? parent.getWorldQuaternion(new THREE.Quaternion())
+      : parent?.getWorldQuaternion(new THREE.Quaternion()) ?? new THREE.Quaternion();
+    const delta = worldDeltas.get(bone);
+    if (delta) {
+      const worldTarget = delta.clone().multiply(restWorld.get(bone)!);
+      targets.set(bone, parentWorld.clone().invert().multiply(worldTarget));
+      desiredWorld.set(bone, worldTarget);
+    } else {
+      desiredWorld.set(bone, parentWorld.multiply(bone.quaternion.clone()));
+    }
+  }
 
   const mirrored = (role: Role, axis: THREE.Vector3, leftDeg: number, rightDeg = -leftDeg) => {
     rotate('left', role, axis, leftDeg);
